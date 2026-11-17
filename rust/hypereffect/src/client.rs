@@ -111,7 +111,15 @@ pub struct Client {
     diagnostics: RefCell<Vec<String>>,
     opens: Vec<String>,
     logs: Vec<Log>,
+    handlers: HashMap<String, MessageHandler>,
 }
+
+/// Receives the body of every message with a tag registered with
+/// [`Client::on_message`].
+pub type MessageHandler = Box<dyn FnMut(Map<String, Value>) + Send>;
+
+/// The tags the protocol itself defines, which cannot be given a handler.
+const CORE_TAGS: [&str; 5] = ["element", "remove", "signal", "metadata", "log"];
 
 impl Default for Client {
     fn default() -> Self {
@@ -142,7 +150,36 @@ impl Client {
             diagnostics: RefCell::new(Vec::new()),
             opens: Vec::new(),
             logs: Vec::new(),
+            handlers: HashMap::new(),
         }
+    }
+
+    /// Registers `handler` for messages with `tag`, which a protocol built on
+    /// top of hypereffect defines (they would otherwise be ignored), replacing
+    /// the one registered before. Handlers are not reset by [`Client::hello`].
+    ///
+    /// Returns `false`, registering nothing, if `tag` is one of the
+    /// protocol's own (`element`, `remove`, `signal`, `metadata`, `log`) or
+    /// is not lowercase ASCII.
+    pub fn on_message(
+        &mut self,
+        tag: impl Into<String>,
+        handler: impl FnMut(Map<String, Value>) + Send + 'static,
+    ) -> bool {
+        let tag = tag.into();
+        if CORE_TAGS.contains(&tag.as_str())
+            || tag.is_empty()
+            || !tag.bytes().all(|b| b.is_ascii_lowercase())
+        {
+            return false;
+        }
+        self.handlers.insert(tag, Box::new(handler));
+        true
+    }
+
+    /// Stops handling messages with `tag`; they are ignored again.
+    pub fn off_message(&mut self, tag: &str) {
+        self.handlers.remove(tag);
     }
 
     // --- transport ---------------------------------------------------------
@@ -202,7 +239,10 @@ impl Client {
                 Ok(log) => self.logs.push(log),
                 Err(e) => self.diag(format!("ignored log: {e}")),
             },
-            t => self.diag(format!("ignored message with unknown tag '{t}'")),
+            t => match self.handlers.get_mut(t) {
+                Some(handler) => handler(body),
+                None => self.diag(format!("ignored message with unknown tag '{t}'")),
+            },
         }
     }
 

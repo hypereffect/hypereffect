@@ -3,8 +3,11 @@
 //! [`wasm_app!`](crate::wasm_app), which exports a server from a WebAssembly
 //! module.
 
-use crate::message::{Action, Element, LineBuffer, Log, Metadata, RendererMessage, ServerMessage};
-use serde_json::Value;
+use crate::message::{
+    encode_line, parse_line, Action, Element, LineBuffer, Log, Metadata, RendererMessage,
+    ServerMessage,
+};
+use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
 /// Collects messages to send to the renderer, as lines.
@@ -46,6 +49,20 @@ impl Outbox {
         self.send(log);
     }
 
+    /// Sends a message whose tag a protocol built on top of hypereffect
+    /// defines. The renderer ignores it unless it handles the tag (see
+    /// [`Client::on_message`](crate::client::Client::on_message)).
+    ///
+    /// `tag` must be lowercase ASCII and not one of the protocol's own;
+    /// otherwise nothing is sent and `false` is returned.
+    pub fn custom<T: serde::Serialize + ?Sized>(&mut self, tag: &str, body: &T) -> bool {
+        if !is_custom_tag(tag) {
+            return false;
+        }
+        self.out.push_str(&encode_line(tag, body));
+        true
+    }
+
     pub fn is_empty(&self) -> bool {
         self.out.is_empty()
     }
@@ -69,6 +86,17 @@ impl<M: Into<ServerMessage>> Extend<M> for Outbox {
     }
 }
 
+/// Whether `tag` can name a message of a protocol built on top of
+/// hypereffect: lowercase ASCII, and none of the protocol's own tags.
+fn is_custom_tag(tag: &str) -> bool {
+    !tag.is_empty()
+        && tag.bytes().all(|b| b.is_ascii_lowercase())
+        && !matches!(
+            tag,
+            "element" | "remove" | "signal" | "metadata" | "log" | "hello" | "action"
+        )
+}
+
 /// The logic of one session. A new app is created (with [`Default`]) for
 /// every hello, and dropped when the session ends.
 pub trait App {
@@ -77,6 +105,11 @@ pub trait App {
 
     /// Called for each action. The action's contents are user input.
     fn action(&mut self, out: &mut Outbox, action: &Action);
+
+    /// Called for each message the renderer sends with a tag that a protocol
+    /// built on top of hypereffect defines, such as an `invoice`. Like an
+    /// action, its contents are user input. Ignored by default.
+    fn message(&mut self, _out: &mut Outbox, _tag: &str, _body: &Map<String, Value>) {}
 
     /// Called periodically if [`App::tick_interval`] returns a value, with
     /// the host's clock in milliseconds.
@@ -125,7 +158,13 @@ impl<A: App + Default> Server<A> {
                         app.action(&mut self.out, &a);
                     }
                 }
-                Err(_) => {}
+                Err(_) => {
+                    if let (Some(app), Ok((tag, body))) = (&mut self.app, parse_line(&line)) {
+                        if is_custom_tag(tag) {
+                            app.message(&mut self.out, tag, &body);
+                        }
+                    }
+                }
             }
         }
     }

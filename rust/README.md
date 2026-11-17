@@ -42,6 +42,20 @@ impl App for Counter {
   `he_output`/`he_output_len`/`he_output_clear`, and calls `he_tick` at the
   interval `he_tick_interval` returns. See `site/demo/transport.js` for a host.
 
+### Messages of other protocols
+
+A protocol built on hypereffect can add messages of its own (Cassis Order
+Protocol's `invoice` and `invoicerequest`) without the library knowing them.
+A server sends one with `Outbox::custom(tag, &body)` and receives the
+renderer's with `App::message`; a renderer registers a handler per tag:
+
+```rust
+client.on_message("invoice", |body| { /* show the payment screen */ });
+```
+
+The protocol's own tags cannot be taken over, and a tag with no handler is
+ignored as before.
+
 ### Views as trees
 
 With the `vtree` module, an interface can be a pure function of the app's data
