@@ -14,11 +14,11 @@
 //! - [`vtree`]: build the interface as a tree from your
 //!   data, and send it, or only what changed since the previous tree.
 
+pub mod client;
 pub mod component;
 pub mod message;
 pub mod server;
 pub mod signals;
-pub mod client;
 pub mod vtree;
 
 pub use component::Component;

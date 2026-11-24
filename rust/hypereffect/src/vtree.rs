@@ -345,7 +345,9 @@ mod tests {
     use serde_json::json;
 
     fn lines(ms: Vec<ServerMessage>) -> Vec<String> {
-        ms.iter().map(|m| m.to_line().trim_end().to_string()).collect()
+        ms.iter()
+            .map(|m| m.to_line().trim_end().to_string())
+            .collect()
     }
 
     fn items(ids: &[&str]) -> Node {
@@ -354,7 +356,9 @@ mod tests {
 
     #[test]
     fn render_sends_parents_first() {
-        let t = column("a").child(row("b").child(text("c").text("hi"))).child(divider("d"));
+        let t = column("a")
+            .child(row("b").child(text("c").text("hi")))
+            .child(divider("d"));
         assert_eq!(
             lines(render(&t)),
             [
