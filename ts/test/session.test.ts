@@ -10,14 +10,16 @@ function open() {
   const diags: string[] = [];
   const opened: string[] = [];
   const logs: unknown[] = [];
+  const closes: unknown[] = [];
   const s = new Session({
     send: (l) => sent.push(l),
     onUpdate: (u) => updates.push(u),
     onDiagnostic: (m) => diags.push(m),
     onOpen: (u) => opened.push(u),
     onLog: (l) => logs.push(l),
+    onClose: (c) => closes.push(c),
   });
-  return { s, sent, updates, diags, opened, logs };
+  return { s, sent, updates, diags, opened, logs, closes };
 }
 
 test('batches the changes of one task into one update', async () => {
@@ -59,6 +61,17 @@ test('reports log messages as they happen', () => {
     { summary: 'Saved', type: 'success' },
     { summary: 'Careful', type: 'info' },
   ]);
+});
+
+test('reports a close once and ignores what follows it', () => {
+  const { s, closes, diags } = open();
+  s.start({ params: { room: 'abc' } });
+  s.receive('close {"reason":"session_not_found"}\n');
+  s.receive('signal {"a":1}\n');
+  assert.deepEqual(closes, [{ reason: 'session_not_found' }]);
+  assert.equal(s.connected, false);
+  assert.deepEqual(s.signals, {});
+  assert.equal(diags.length, 1);
 });
 
 test('reports diagnostics as they happen', () => {

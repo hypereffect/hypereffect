@@ -20,7 +20,8 @@
 
 use crate::component::{accepts, AttrType, Component};
 use crate::message::{
-    encode_line, is_cel, parse_line, LineBuffer, Log, Metadata, RendererMessage, ServerMessage,
+    encode_line, is_cel, parse_line, Close, LineBuffer, Log, Metadata, RendererMessage,
+    ServerMessage,
 };
 use crate::signals::{get_path, merge_patch_tracked, parse_path, path_patch, strip_local_map};
 use cel::objects::{Key, Map as CelMap};
@@ -28,7 +29,7 @@ use cel::{Context, Env, Program};
 use serde::Serialize;
 use serde_json::{Map, Number, Value};
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 const ROOT: &str = "";
@@ -105,6 +106,7 @@ pub struct Client {
     metadata: Metadata,
     cel_signals: RefCell<Option<cel::Value>>,
     connected: bool,
+    closed: Option<Close>,
     reset_pending: bool,
     reader: LineBuffer,
     changes: Changes,
@@ -119,7 +121,7 @@ pub struct Client {
 pub type MessageHandler = Box<dyn FnMut(Map<String, Value>) + Send>;
 
 /// The tags the protocol itself defines, which cannot be given a handler.
-const CORE_TAGS: [&str; 5] = ["element", "remove", "signal", "metadata", "log"];
+const CORE_TAGS: [&str; 6] = ["element", "remove", "signal", "metadata", "log", "close"];
 
 impl Default for Client {
     fn default() -> Self {
@@ -144,6 +146,7 @@ impl Client {
             metadata: Metadata::default(),
             cel_signals: RefCell::new(None),
             connected: false,
+            closed: None,
             reset_pending: false,
             reader: LineBuffer::new(),
             changes: Changes::default(),
@@ -159,7 +162,8 @@ impl Client {
     /// the one registered before. Handlers are not reset by [`Client::hello`].
     ///
     /// Returns `false`, registering nothing, if `tag` is one of the
-    /// protocol's own (`element`, `remove`, `signal`, `metadata`, `log`) or
+    /// protocol's own (`element`, `remove`, `signal`, `metadata`, `log`,
+    /// `close`) or
     /// is not lowercase ASCII.
     pub fn on_message(
         &mut self,
@@ -187,19 +191,21 @@ impl Client {
     /// Begins a session and returns the hello line to send. The previous
     /// tree is kept until the first server message of the new session.
     pub fn hello(&mut self) -> String {
-        self.hello_with(&BTreeMap::new())
+        self.hello_with(&Map::new())
     }
 
-    /// Like [`hello`](Self::hello), with params for the app: strings chosen
-    /// by whoever opened the session, such as the ones in its address.
-    pub fn hello_with(&mut self, params: &BTreeMap<String, String>) -> String {
+    /// Like [`hello`](Self::hello), with members in the hello's object. They
+    /// mean nothing to hypereffect: a protocol built on top of it defines
+    /// them. Panics if `hello` does not serialize to a JSON object.
+    pub fn hello_with<T: Serialize + ?Sized>(&mut self, hello: &T) -> String {
+        let Ok(Value::Object(body)) = serde_json::to_value(hello) else {
+            panic!("a hello must be an object")
+        };
         self.reader = LineBuffer::new();
         self.connected = true;
+        self.closed = None;
         self.reset_pending = true;
-        let line = RendererMessage::Hello {
-            params: params.clone(),
-        }
-        .to_line();
+        let line = RendererMessage::Hello(body).to_line();
         if self.nodes.is_empty() {
             self.reset();
         }
@@ -223,6 +229,10 @@ impl Client {
 
     /// Processes a message given as a tag and its JSON object.
     pub fn receive_message(&mut self, tag: &str, body: Map<String, Value>) {
+        if self.closed.is_some() {
+            self.diag(format!("ignored '{tag}' after close"));
+            return;
+        }
         if self.reset_pending {
             self.reset();
         }
@@ -239,6 +249,10 @@ impl Client {
                 Ok(log) => self.logs.push(log),
                 Err(e) => self.diag(format!("ignored log: {e}")),
             },
+            "close" => {
+                self.closed = Some(Close::from_map(&body));
+                self.close();
+            }
             t => match self.handlers.get_mut(t) {
                 Some(handler) => handler(body),
                 None => self.diag(format!("ignored message with unknown tag '{t}'")),
@@ -262,6 +276,12 @@ impl Client {
 
     pub fn is_connected(&self) -> bool {
         self.connected
+    }
+
+    /// The `close` message the server ended the session with, if it sent
+    /// one. Cleared by the next hello.
+    pub fn closed(&self) -> Option<&Close> {
+        self.closed.as_ref()
     }
 
     // --- reading -----------------------------------------------------------

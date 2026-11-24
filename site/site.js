@@ -1,7 +1,7 @@
 // Small enhancements shared by every page: colours protocol lines in code
 // samples, and marks the current section in the sidebar contents.
 
-const TAGS = 'element|remove|signal|hello|action';
+const TAGS = 'element|remove|signal|close|hello|action';
 const TOKEN = new RegExp(
   `(^(?:${TAGS})(?= ))|("(?:[^"\\\\\\n]|\\\\.)*")(\\s*:)?|(-?\\b\\d+(?:\\.\\d+)?\\b|\\btrue\\b|\\bfalse\\b|\\bnull\\b)`,
   'gm',

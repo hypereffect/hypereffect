@@ -97,6 +97,11 @@ function run(file: string) {
           if (!same(got, JSON.parse(args))) failures.push(`${at}: opened ${JSON.stringify(got)}`);
           break;
         }
+        case 'closed': {
+          const got = c.closed ?? null;
+          if (!same(got, JSON.parse(args))) failures.push(`${at}: closed is ${JSON.stringify(got)}`);
+          break;
+        }
         case 'logs': {
           const got = c.takeLogs();
           if (!same(got, JSON.parse(args))) failures.push(`${at}: logs are ${JSON.stringify(got)}`);

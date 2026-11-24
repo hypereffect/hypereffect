@@ -15,7 +15,7 @@ use hypereffect::{cel, json, Action, App, Handler, Map, Outbox, Value};
 struct Counter { count: i64 }
 
 impl App for Counter {
-    fn hello(&mut self, out: &mut Outbox, _signals: &Map<String, Value>) {
+    fn hello(&mut self, out: &mut Outbox, _hello: &Map<String, Value>) {
         out.signal(json!({ "count": 0 }));
         out.element(column("main"));
         out.element(text("value").parent("main").text(cel("'Count: ' + string(s.count)")));
@@ -35,7 +35,9 @@ impl App for Counter {
   parse from lines; `LineBuffer` splits a byte stream into lines.
 - `signals` has merge patch, local-signal stripping and signal paths.
 - `Server<A>` drives an `App` from the bytes a renderer sends, creating a new
-  app on every hello.
+  app on every hello. `App::hello` gets the hello's object, whose members a
+  protocol built on top of hypereffect defines; `Client::hello_with` sends
+  any value that serializes to an object.
 - `hypereffect::wasm_app!(Counter)` exports the app from a module for
   `wasm32-unknown-unknown` that imports nothing. The host writes renderer
   bytes with `he_buffer`/`he_receive`, reads output with
@@ -98,6 +100,7 @@ let action = c.trigger("inc", "onPress"); // Some(line) to send
 let changes = c.take_changes();          // what to redraw
 let urls = c.take_opens();               // URLs buttons asked to open
 let logs = c.take_logs();                // log messages from the server
+let closed = c.closed();                 // Some(close) if the server ended the session
 ```
 
 The host decides which of those URLs to open, and how (see the security

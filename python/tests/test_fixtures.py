@@ -92,6 +92,10 @@ def run(path: Path) -> None:
                 got = c.take_opens()
                 if got != json.loads(args):
                     failures.append(f"{at}: opened {got}")
+            elif cmd == "closed":
+                got = c.closed.to_json() if c.closed else None
+                if not same(got, json.loads(args)):
+                    failures.append(f"{at}: closed is {json.dumps(got)}")
             elif cmd == "logs":
                 got = [log.to_json() for log in c.take_logs()]
                 if not same(got, json.loads(args)):

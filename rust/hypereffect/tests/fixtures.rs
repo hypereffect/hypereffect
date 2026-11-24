@@ -114,6 +114,12 @@ fn run(path: &Path) {
                         failures.push(format!("{at}: opened {got:?}"));
                     }
                 }
+                "closed" => {
+                    let got = serde_json::to_value(c.closed()).unwrap();
+                    if !same(&got, &json(args)) {
+                        failures.push(format!("{at}: closed is {got}"));
+                    }
+                }
                 "logs" => {
                     let got = serde_json::to_value(c.take_logs()).unwrap();
                     if !same(&got, &json(args)) {

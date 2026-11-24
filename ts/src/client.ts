@@ -16,8 +16,8 @@ import {
   type AttrType, type Component, accepts, attrOf, attrs, defaultValue, isComponent, isStructural,
 } from './components.ts';
 import {
-  type Json, type JsonObject, type Log, type Metadata, type ServerMessage, Action, encodeLine,
-  isCel, LineBuffer, logFromObject, metadataFromObject, parseLine, rendererMessageLine,
+  type Close, type Json, type JsonObject, type Log, type Metadata, type ServerMessage, Action, encodeLine,
+  isCel, LineBuffer, closeFromObject, logFromObject, metadataFromObject, parseLine, rendererMessageLine,
   serverMessageLine,
 } from './message.ts';
 import { type App, Server } from './server.ts';
@@ -87,6 +87,7 @@ export class Client {
   private _metadata: Metadata = {};
   private celSignals: unknown = undefined;
   private _connected = false;
+  private _closed: Close | undefined = undefined;
   private _resetPending = false;
   private reader = new LineBuffer();
   private changes = noChanges();
@@ -96,15 +97,16 @@ export class Client {
 
   // --- transport ---------------------------------------------------------
 
-  // Begins a session and returns the hello line to send, with params for
-  // the app: strings chosen by whoever opened the session, such as the ones
-  // in its address. The previous tree is kept until the first server message
-  // of the new session.
-  hello(params: Record<string, string> = {}): string {
+  // Begins a session and returns the hello line to send, with `body` as the
+  // hello's object. Its members mean nothing to hypereffect: a protocol built
+  // on top of it defines them. The previous tree is kept until the first
+  // server message of the new session.
+  hello(body: JsonObject = {}): string {
     this.reader = new LineBuffer();
     this._connected = true;
+    this._closed = undefined;
     this._resetPending = true;
-    const line = rendererMessageLine({ tag: 'hello', params });
+    const line = rendererMessageLine({ tag: 'hello', body });
     if (this.nodes.size === 0) this.reset();
     this.changes.connection = true;
     return line;
@@ -128,6 +130,10 @@ export class Client {
 
   // Processes a message given as a tag and its JSON object.
   receiveMessage(tag: string, body: JsonObject): void {
+    if (this._closed) {
+      this.diag(`ignored '${tag}' after close`);
+      return;
+    }
     if (this._resetPending) this.reset();
     switch (tag) {
       case 'element': this.element(body); break;
@@ -140,6 +146,10 @@ export class Client {
         } catch (e) {
           this.diag(`ignored log: ${(e as Error).message}`);
         }
+        break;
+      case 'close':
+        this._closed = closeFromObject(body);
+        this.close();
         break;
       default: this.diag(`ignored message with unknown tag '${tag}'`);
     }
@@ -158,6 +168,12 @@ export class Client {
 
   get connected(): boolean {
     return this._connected;
+  }
+
+  // The close message the server ended the session with, if it sent one.
+  // Cleared by the next hello.
+  get closed(): Close | undefined {
+    return this._closed;
   }
 
   // Whether a new session began and the tree is still the previous one,
@@ -580,10 +596,10 @@ export class Loopback<A extends App> {
   readonly client = new Client();
   readonly server: Server<A>;
 
-  // Starts a session whose hello carries these params.
-  constructor(newApp: () => A, params: Record<string, string> = {}) {
+  // Starts a session whose hello carries this object.
+  constructor(newApp: () => A, hello: JsonObject = {}) {
     this.server = new Server(newApp);
-    this.server.receive(this.client.hello(params));
+    this.server.receive(this.client.hello(hello));
     this.pump();
   }
 

@@ -69,7 +69,7 @@ func (t *Todos) doneSignals() map[string]any {
 	return m
 }
 
-func (t *Todos) Hello(out *he.Outbox, _ map[string]string) {
+func (t *Todos) Hello(out *he.Outbox, _ he.Hello) {
 	out.Signal(map[string]any{
 		"new":       "",
 		"done":      t.doneSignals(),

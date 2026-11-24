@@ -4,6 +4,7 @@ import pytest
 
 from hypereffect import (
     Action,
+    Close,
     Component,
     Handler,
     Hello,
@@ -70,10 +71,8 @@ def test_renderer_messages() -> None:
     assert m.payload == {"contact": 7}
     assert m.to_line() == 'action {"name":"archive","payload":{"contact":7},"signals":{"filter":"all"}}\n'
     assert parse_renderer_message("hello {}") == Hello({})
-    h = parse_renderer_message('hello {"params":{"room":"abc"}}')
-    assert h.to_line() == 'hello {"params":{"room":"abc"}}\n'
-    with pytest.raises(ParseError):
-        parse_renderer_message('hello {"params":{"n":1}}')
+    h = parse_renderer_message('hello {"params":{"room":"abc"},"n":1}')
+    assert h.to_line() == 'hello {"params":{"room":"abc"},"n":1}\n'
 
 
 def test_server_messages() -> None:
@@ -87,6 +86,11 @@ def test_server_messages() -> None:
     assert parse_server_message('log {"summary":"Hi","type":"other"}') == Log("Hi")
     with pytest.raises(ParseError):
         parse_server_message('log {"detail":"no summary"}')
+    close = parse_server_message('close {"reason":"session_not_found"}')
+    assert close == Close("session_not_found")
+    assert close.to_line() == 'close {"reason":"session_not_found"}\n'
+    assert parse_server_message('close {"reason":1}') == Close()
+    assert Close().to_line() == "close {}\n"
     with pytest.raises(ParseError):
         parse_server_message('element {"id":"x","type":"marquee"}')
 

@@ -4,8 +4,7 @@
 //! pattern fits a 3D printer's heater, a freezer or a server room.
 
 use hypereffect::ui::*;
-use hypereffect::{cel, json, Action, App, Handler, Outbox, Value};
-use std::collections::BTreeMap;
+use hypereffect::{cel, json, Action, App, Handler, Map, Outbox, Value};
 
 /// Simulated devices: name, label, steady temperature in °C, volatility.
 const DEVICES: [(&str, &str, f64, f64); 3] = [
@@ -128,7 +127,7 @@ impl Monitor {
 }
 
 impl App for Monitor {
-    fn hello(&mut self, out: &mut Outbox, _: &BTreeMap<String, String>) {
+    fn hello(&mut self, out: &mut Outbox, _: &Map<String, Value>) {
         out.signal(json!({
             "online": self.online,
             "alarm": self.alarm,

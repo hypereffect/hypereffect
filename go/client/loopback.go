@@ -19,13 +19,13 @@ type Loopback[A he.App] struct {
 
 // NewLoopback starts a session.
 func NewLoopback[A he.App](newApp func() A) *Loopback[A] {
-	return NewLoopbackWithParams(newApp, nil)
+	return NewLoopbackWithHello(newApp, nil)
 }
 
-// NewLoopbackWithParams starts a session whose hello carries these params.
-func NewLoopbackWithParams[A he.App](newApp func() A, params map[string]string) *Loopback[A] {
+// NewLoopbackWithHello starts a session whose hello carries these members.
+func NewLoopbackWithHello[A he.App](newApp func() A, hello he.Hello) *Loopback[A] {
 	l := &Loopback[A]{Client: New(), Server: he.NewServer(newApp)}
-	l.Server.Receive([]byte(l.Client.HelloWith(params)))
+	l.Server.Receive([]byte(l.Client.HelloWith(hello)))
 	l.Pump()
 	return l
 }

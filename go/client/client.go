@@ -101,6 +101,7 @@ type Client struct {
 	metadata     he.Metadata
 	celSignals   any
 	connected    bool
+	closed       *he.Close
 	resetPending bool
 	reader       he.LineBuffer
 	changes      Changes
@@ -134,13 +135,14 @@ func (c *Client) Hello() string {
 	return c.HelloWith(nil)
 }
 
-// HelloWith is like Hello, with params for the app: strings chosen by
-// whoever opened the session, such as the ones in its address.
-func (c *Client) HelloWith(params map[string]string) string {
+// HelloWith is like Hello, with members in the hello's object. They mean
+// nothing to hypereffect: a protocol built on top of it defines them.
+func (c *Client) HelloWith(hello he.Hello) string {
 	c.reader = he.LineBuffer{}
 	c.connected = true
+	c.closed = nil
 	c.resetPending = true
-	line := he.Hello{Params: params}.Line()
+	line := hello.Line()
 	if len(c.nodes) == 0 {
 		c.reset()
 	}
@@ -166,6 +168,10 @@ func (c *Client) ReceiveLine(line string) {
 
 // ReceiveMessage processes a message given as a tag and its JSON object.
 func (c *Client) ReceiveMessage(tag string, body map[string]any) {
+	if c.closed != nil {
+		c.diag("ignored '%s' after close", tag)
+		return
+	}
 	if c.resetPending {
 		c.reset()
 	}
@@ -187,6 +193,10 @@ func (c *Client) ReceiveMessage(tag string, body map[string]any) {
 		} else {
 			c.logs = append(c.logs, l)
 		}
+	case "close":
+		cl := he.CloseFromMap(body)
+		c.closed = &cl
+		c.Close()
 	default:
 		c.diag("ignored message with unknown tag '%s'", tag)
 	}
@@ -205,6 +215,12 @@ func (c *Client) Close() {
 
 func (c *Client) Connected() bool {
 	return c.connected
+}
+
+// Closed returns the close message the server ended the session with, or
+// nil if it sent none. It is cleared by the next hello.
+func (c *Client) Closed() *he.Close {
+	return c.closed
 }
 
 // --- reading -----------------------------------------------------------

@@ -2,7 +2,7 @@
 // logic, and a Server that drives an app over a stream.
 
 import {
-  type Action, type Element, type JsonObject, type Log, type Metadata, type ServerMessage,
+  type Action, type Close, type Element, type JsonObject, type Log, type Metadata, type ServerMessage,
   encodeLine, LineBuffer, parseRendererMessage, serverMessageLine,
 } from './message.ts';
 import { isObject } from './signals.ts';
@@ -40,6 +40,13 @@ export class Outbox {
     this.send({ tag: 'log', log });
   }
 
+  // Ends the session, for a reason that a protocol built on top of
+  // hypereffect defines. The host should close the transport after sending
+  // it.
+  close(close: Close = {}): void {
+    this.send({ tag: 'close', close });
+  }
+
   isEmpty(): boolean {
     return this.out === '';
   }
@@ -60,8 +67,10 @@ export class Outbox {
 // The logic of one session. A new app is created for every hello, and
 // dropped when the session ends.
 export interface App {
-  // Called on hello. The app should build the initial interface.
-  hello(out: Outbox, params: Record<string, string>): void;
+  // Called on hello. The app should build the initial interface. The members
+  // of `hello` mean nothing to hypereffect: a protocol built on top of it
+  // defines them, and they are user input.
+  hello(out: Outbox, hello: JsonObject): void;
   // Called for each action. The action's contents are user input.
   action(out: Outbox, action: Action): void;
   // Called periodically if tickInterval returns a number, with the host's
@@ -97,7 +106,7 @@ export class Server<A extends App> {
       }
       if (m.tag === 'hello') {
         this.current = this.newApp();
-        this.current.hello(this.output, m.params);
+        this.current.hello(this.output, m.body);
       } else {
         this.current?.action(this.output, m.action);
       }

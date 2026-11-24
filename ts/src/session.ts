@@ -5,7 +5,7 @@
 // received or triggered in one task) calls onUpdate once with what changed.
 
 import { type Changes, Client, type Resolved, type ResolvedTree } from './client.ts';
-import type { Json, JsonObject, Log, Metadata } from './message.ts';
+import type { Close, Json, JsonObject, Log, Metadata } from './message.ts';
 
 export interface SessionOptions {
   // Writes a line, with its line feed, to the transport.
@@ -20,6 +20,10 @@ export interface SessionOptions {
   // Receives each log message from the server, oldest first. The host decides
   // whether and how to show it.
   onLog?: (log: Log) => void;
+  // Called when the server ends the session with a close message, after the
+  // client has marked the transport closed. The host should close the
+  // transport.
+  onClose?: (close: Close) => void;
 }
 
 export class Session {
@@ -29,24 +33,28 @@ export class Session {
   private onDiagnostic: (msg: string) => void;
   private onOpen: (url: string) => void;
   private onLog: (log: Log) => void;
+  private onClose: (close: Close) => void;
+  private reportedClose: Close | undefined = undefined;
   private scheduled = false;
 
   constructor({
     send, onUpdate = () => {}, onDiagnostic = (m) => console.warn('hypereffect:', m), onOpen = () => {},
-    onLog = () => {},
+    onLog = () => {}, onClose = () => {},
   }: SessionOptions) {
     this.send = send;
     this.onUpdate = onUpdate;
     this.onDiagnostic = onDiagnostic;
     this.onOpen = onOpen;
     this.onLog = onLog;
+    this.onClose = onClose;
   }
 
   // --- transport ---------------------------------------------------------
 
-  // Begins a session: sends hello with params for the app.
-  start(params: Record<string, string> = {}): void {
-    this.send(this.client.hello(params));
+  // Begins a session: sends hello, with `body` as its object (see
+  // Client.hello).
+  start(body: JsonObject = {}): void {
+    this.send(this.client.hello(body));
     this.after();
   }
 
@@ -150,6 +158,11 @@ export class Session {
   private after(): void {
     for (const l of this.client.takeLogs()) this.onLog(l);
     for (const d of this.client.takeDiagnostics()) this.onDiagnostic(d);
+    const closed = this.client.closed;
+    if (closed && closed !== this.reportedClose) {
+      this.reportedClose = closed;
+      this.onClose(closed);
+    }
     if (this.scheduled) return;
     this.scheduled = true;
     queueMicrotask(() => {

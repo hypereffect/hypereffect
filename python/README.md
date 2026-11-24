@@ -16,14 +16,14 @@ The distribution is `hypereffect-ui`; the package is imported as
 ## Servers
 
 ```python
-from hypereffect import Action, App, Handler, Outbox, cel, ui
+from hypereffect import Action, App, Handler, Json, Outbox, cel, ui
 
 
 class Counter(App):
     def __init__(self) -> None:
         self.count = 0
 
-    def hello(self, out: Outbox, params: dict[str, str]) -> None:
+    def hello(self, out: Outbox, hello: dict[str, Json]) -> None:
         out.signal({"count": 0})
         out.element(ui.column("main"))
         out.element(ui.text("value").parent("main").text(cel("'Count: ' + string(s.count)")))
@@ -47,7 +47,8 @@ class Counter(App):
 - `hypereffect.signals` has merge patch, local-signal stripping and signal
   paths.
 - `Server` drives an `App` from what a renderer sends, creating a new app on
-  every hello. An app that overrides `tick_interval` gets `tick` calls.
+  every hello. `hello` gets the hello's object, whose members a protocol built
+  on top of hypereffect defines. An app that overrides `tick_interval` gets `tick` calls.
 
 The library does not open connections. Any transport that carries lines
 works: pass what arrives to `server.receive`, then send
@@ -83,7 +84,8 @@ def test_counter() -> None:
 `l.write(path, value)` writes a bound signal as a control does,
 `l.tick(now_ms)` runs the timer, `l.client.value(path)` reads a signal,
 `l.client.take_opens()` returns the URLs buttons asked to open and
-`l.client.take_logs()` the log messages from the server.
+`l.client.take_logs()` the log messages from the server, and
+`l.client.closed` the `close` message, if the server ended the session.
 `examples/todos.py` is the task list demo; `tests/test_todos.py` tests it.
 
 cel-python lacks parts of the CEL environment the spec requires, so

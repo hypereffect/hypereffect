@@ -20,7 +20,7 @@ import (
 
 type Counter struct{ count int }
 
-func (c *Counter) Hello(out *he.Outbox, params map[string]string) {
+func (c *Counter) Hello(out *he.Outbox, _ he.Hello) {
 	out.Signal(map[string]any{"count": 0})
 	out.Element(ui.Column("main"))
 	out.Element(ui.Text("value").Parent("main").Text(he.Cel("'Count: ' + string(s.count)")))
@@ -45,7 +45,8 @@ func (c *Counter) Action(out *he.Outbox, a *he.Action) {
   convert to and from lines; `LineBuffer` splits a byte stream into lines.
 - Package `signals` has merge patch, local-signal stripping and signal paths.
 - `Server` drives an `App` from the bytes a renderer sends, creating a new app
-  on every hello. An app that also implements `Ticker` gets `Tick` calls at
+  on every hello. `Hello` holds the hello's members, which a protocol built on
+  top of hypereffect defines (`Decode` reads them into a struct). An app that also implements `Ticker` gets `Tick` calls at
   its `TickInterval`.
 
 The library does not open connections. Any transport that carries lines
@@ -87,7 +88,8 @@ func TestCounter(t *testing.T) {
 `l.Write(path, value)` writes a bound signal as a control does, `l.Tick(now)`
 runs the timer, `l.Client.Value(path)` reads a signal,
 `l.Client.TakeOpens()` returns the URLs buttons asked to open and
-`l.Client.TakeLogs()` the log messages from the server.
+`l.Client.TakeLogs()` the log messages from the server, and
+`l.Client.Closed()` the `close` message, if the server ended the session.
 `examples/todos` is the task list demo with its test.
 
 Differences from the Rust crate:

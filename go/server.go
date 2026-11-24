@@ -48,6 +48,12 @@ func (o *Outbox) Log(l Log) {
 	o.Send(l)
 }
 
+// Close ends the session, for a reason that a protocol built on top of
+// hypereffect defines. The host should close the transport after sending it.
+func (o *Outbox) Close(c Close) {
+	o.Send(c)
+}
+
 func (o *Outbox) IsEmpty() bool {
 	return o.out.Len() == 0
 }
@@ -68,7 +74,9 @@ func (o *Outbox) Take() string {
 // and dropped when the session ends.
 type App interface {
 	// Hello is called on hello. The app should build the initial interface.
-	Hello(out *Outbox, params map[string]string)
+	// The hello's members mean nothing to hypereffect: a protocol built on
+	// top of it defines them, and they are user input.
+	Hello(out *Outbox, hello Hello)
 	// Action is called for each action. The action's contents are user
 	// input.
 	Action(out *Outbox, a *Action)
@@ -110,7 +118,7 @@ func (s *Server[A]) Receive(data []byte) {
 		case Hello:
 			s.app = s.newApp()
 			s.active = true
-			s.app.Hello(&s.out, m.Params)
+			s.app.Hello(&s.out, m)
 		case *Action:
 			if s.active {
 				s.app.Action(&s.out, m)

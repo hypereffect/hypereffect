@@ -2,7 +2,6 @@
 use hypereffect::client::Client;
 use hypereffect::server::{App, Outbox, Server};
 use hypereffect::{Action, Map, Value};
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 #[test]
@@ -29,7 +28,7 @@ struct Shop {
 }
 
 impl App for Shop {
-    fn hello(&mut self, out: &mut Outbox, _params: &BTreeMap<String, String>) {
+    fn hello(&mut self, out: &mut Outbox, _hello: &Map<String, Value>) {
         assert!(out.custom("invoicerequest", &serde_json::json!({"amount": 5})));
         assert!(!out.custom("signal", &serde_json::json!({})));
     }

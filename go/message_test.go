@@ -79,15 +79,21 @@ func TestRendererMessages(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 	m, err = he.ParseRendererMessage("hello {}")
-	if err != nil || !reflect.DeepEqual(m, he.Hello{Params: map[string]string{}}) {
+	if err != nil || !reflect.DeepEqual(m, he.Hello{}) {
 		t.Errorf("hello: %#v %v", m, err)
 	}
-	m, _ = he.ParseRendererMessage(`hello {"params":{"room":"abc"}}`)
-	if got := m.Line(); got != `hello {"params":{"room":"abc"}}`+"\n" {
+	m, _ = he.ParseRendererMessage(`hello {"n":1,"params":{"room":"abc"}}`)
+	if got := m.Line(); got != `hello {"n":1,"params":{"room":"abc"}}`+"\n" {
 		t.Errorf("got %q", got)
 	}
-	if _, err := he.ParseRendererMessage(`hello {"params":{"n":1}}`); err == nil {
-		t.Error("non-string params parsed")
+	var h struct {
+		Params map[string]string `json:"params"`
+	}
+	if err := m.(he.Hello).Decode(&h); err != nil || h.Params["room"] != "abc" {
+		t.Errorf("decoded %v %v", h, err)
+	}
+	if got := he.Hello(nil).Line(); got != "hello {}\n" {
+		t.Errorf("got %q", got)
 	}
 }
 
@@ -100,7 +106,9 @@ func TestServerMessages(t *testing.T) {
 		`log {"summary":"Saved","detail":"3 files","type":"success"}`: he.Log{
 			Summary: "Saved", Detail: "3 files", Type: he.LogSuccess,
 		},
-		`log {"summary":"Hi","type":"other"}`: he.Log{Summary: "Hi", Type: he.LogInfo},
+		`log {"summary":"Hi","type":"other"}`:  he.Log{Summary: "Hi", Type: he.LogInfo},
+		`close {"reason":"session_not_found"}`: he.Close{Reason: "session_not_found"},
+		`close {"reason":1}`:                   he.Close{},
 	} {
 		got, err := he.ParseServerMessage(line)
 		if err != nil || !reflect.DeepEqual(got, want) {
@@ -116,6 +124,12 @@ func TestServerMessages(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 	if got := (he.Log{Summary: "Hi"}).Line(); got != `log {"summary":"Hi","type":"info"}`+"\n" {
+		t.Errorf("got %q", got)
+	}
+	if got := (he.Close{Reason: "gone"}).Line(); got != `close {"reason":"gone"}`+"\n" {
+		t.Errorf("got %q", got)
+	}
+	if got := (he.Close{}).Line(); got != "close {}\n" {
 		t.Errorf("got %q", got)
 	}
 	if _, err := he.ParseServerMessage(`log {"detail":"no summary"}`); err == nil {

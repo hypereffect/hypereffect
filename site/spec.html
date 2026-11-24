@@ -106,6 +106,12 @@
             <code>id</code>, <code>type</code>, <code>parent</code>, <code>before</code>,
             <code>bind</code>, and every handler attribute. Their values MUST be literal.
           </dd>
+          <dt>Subprotocol</dt>
+          <dd>
+            A protocol built on top of hypereffect by a host or a family of applications. It may
+            give meaning to the members of <code>hello</code> and to the reasons of
+            <code>close</code>.
+          </dd>
         </dl>
 
         <h2 id="framing"><span class="num">3</span>Framing</h2>
@@ -156,6 +162,10 @@ element {"id":"a","type":"text","text":"Hello"}</pre>
             last state with all controls disabled, and SHOULD indicate that it is disconnected.
           </li>
           <li>
+            The server MAY announce that it is ending the session by sending <code>close</code>
+            (section 5.6) before it closes the transport.
+          </li>
+          <li>
             If the host opens a new transport, a new session begins. The renderer MUST discard the
             previous tree and signals no later than when it processes the first server message of
             the new session. It SHOULD keep displaying the previous state until then, to avoid an
@@ -164,7 +174,8 @@ element {"id":"a","type":"text","text":"Hello"}</pre>
         </ol>
         <p>
           Resuming a session across transports is not part of this specification. Servers that need
-          it can identify the user through the transport, and rebuild the interface.
+          it can identify the user through the transport or through members of <code>hello</code>
+          that a subprotocol defines, and rebuild the interface.
         </p>
 
         <h2 id="server-messages"><span class="num">5</span>Server messages</h2>
@@ -258,14 +269,55 @@ element {"id":"title","type":"text","parent":"main","variant":"h1","text":"Inbox
         </p>
         <pre>log {"summary":"Saved","detail":"3 files updated","type":"success"}</pre>
 
+        <h3 id="msg-close"><span class="num">5.6</span><code>close</code></h3>
+        <p>
+          <strong>Optional.</strong> Most servers never send it: closing the transport is enough to
+          end a session. It tells the renderer that the server is ending the session, and why.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Type</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>reason</code></td>
+              <td>string</td>
+              <td>
+                Optional. Why the session ends. This specification defines no values: a subprotocol
+                that uses <code>close</code> defines them, and what the host does about each.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <pre>close {"reason":"session_not_found"}</pre>
+        <p>
+          A <code>reason</code> that is not a string is ignored. After sending <code>close</code>, the
+          server MUST NOT send further messages in the session and SHOULD close the transport. The
+          renderer ignores any message that follows it in the same session, and otherwise treats it
+          as the end of the session (section 4): it keeps the last state on display, disabled. A
+          renderer that does not know the reason handles it like any other end of session.
+        </p>
+
         <h2 id="client-messages"><span class="num">6</span>Renderer messages</h2>
 
         <h3 id="msg-hello"><span class="num">6.1</span><code>hello</code></h3>
         <p>
-          Opens the session. It has no members and carries no signals; the session starts with
-          signals equal to <code>{}</code>.
+          Opens the session. The JSON object MAY have any members. This specification defines none:
+          their meaning is defined by a subprotocol, for example parameters that a browser takes
+          from the address it opened. A server ignores the members it does not use. A renderer that
+          speaks no subprotocol sends an empty object.
         </p>
-        <pre>hello {}</pre>
+        <p>
+          <code>hello</code> carries no signals; the session starts with signals equal to
+          <code>{}</code>.
+        </p>
+        <pre>
+hello {}
+hello {"params":{"room":"abc"}}</pre>
 
         <h3 id="msg-action"><span class="num">6.2</span><code>action</code></h3>
         <table>
@@ -667,8 +719,9 @@ element {"id":"title","type":"text","parent":"main","variant":"h1","text":"Inbox
             breaking existing implementations.
           </li>
           <li>
-            Unknown attributes on an element are ignored. Unknown members in <code>hello</code> and
-            <code>action</code> are ignored by the server.
+            Unknown attributes on an element are ignored. Unknown members in <code>action</code>, and
+            members of <code>hello</code> that the server does not use, are ignored by the
+            server.
           </li>
           <li>An unknown enumeration value is treated as the attribute's default.</li>
           <li>
@@ -680,7 +733,9 @@ element {"id":"title","type":"text","parent":"main","variant":"h1","text":"Inbox
           There is no error message from server to renderer or from renderer to server. Application
           errors are shown to the user with ordinary elements, such as a <code>notice</code>. A
           <code>log</code> message (section 5.5) reports an event to the host or user without
-          changing the interface; it is not a substitute for an error the user must act on.
+          changing the interface; it is not a substitute for an error the user must act on. A
+          <code>close</code> message (section 5.6) ends the session with a reason that a subprotocol
+          defines.
         </p>
 
         <h2 id="security"><span class="num">13</span>Security considerations</h2>
@@ -693,8 +748,9 @@ element {"id":"title","type":"text","parent":"main","variant":"h1","text":"Inbox
             that makes its origin clear, for example within a frame labelled with the server's name.
           </li>
           <li>
-            <strong>The server MUST NOT trust renderer messages.</strong> Action names, payloads and
-            signals are all controlled by whoever operates the renderer. They are user input and
+            <strong>The server MUST NOT trust renderer messages.</strong> The members of
+            <code>hello</code>, and action names, payloads and signals, are all controlled by
+            whoever operates the renderer. They are user input and
             must be validated as such. In particular, a payload containing an id does not prove the
             user was shown a control with that payload.
           </li>
@@ -770,6 +826,11 @@ json    = &lt;a JSON object per RFC 8259, containing no LF&gt;</pre>
               <td><code>log</code></td>
               <td>server → renderer</td>
               <td><a href="#msg-log">5.5</a></td>
+            </tr>
+            <tr>
+              <td><code>close</code></td>
+              <td>server → renderer</td>
+              <td><a href="#msg-close">5.6</a></td>
             </tr>
             <tr>
               <td><code>hello</code></td>

@@ -5,10 +5,9 @@
 
 use base64::Engine as _;
 use hypereffect::ui::*;
-use hypereffect::{cel, json, Action, App, Handler, Outbox, Value};
+use hypereffect::{cel, json, Action, App, Handler, Map, Outbox, Value};
 use qrcode::types::EcLevel;
 use qrcode::QrCode;
-use std::collections::BTreeMap;
 
 const SAMPLE: &str = "https://hypereffect.dev";
 
@@ -104,7 +103,7 @@ impl Qr {
 }
 
 impl App for Qr {
-    fn hello(&mut self, out: &mut Outbox, _: &BTreeMap<String, String>) {
+    fn hello(&mut self, out: &mut Outbox, _: &Map<String, Value>) {
         out.signal(json!({
             "text": self.text,
             "ecc": LEVELS[self.ecc].0,

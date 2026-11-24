@@ -76,7 +76,7 @@ impl MyApp {
 }
 
 impl App for MyApp {
-    fn hello(&mut self, out: &mut Outbox, _: &BTreeMap<String, String>) {
+    fn hello(&mut self, out: &mut Outbox, _: &Map<String, Value>) {
         out.signal(json!({ /* every signal the view's expressions read */ }));
         self.update(out); // `shown` is empty: this sends the whole view
     }
@@ -166,8 +166,7 @@ state and calls `update`; no action names the elements it touches.
 
 ```rust
 use hypereffect::vtree::{self, badge, button, card, checkbox, column, dialog, input, list, row, select, text, Node};
-use hypereffect::{cel, json, Action, App, Handler, Outbox, Value};
-use std::collections::BTreeMap;
+use hypereffect::{cel, json, Action, App, Handler, Map, Outbox, Value};
 
 /// Lanes, in order: key, label.
 const LANES: [(&str, &str); 3] = [("todo", "To do"), ("doing", "In progress"), ("done", "Done")];
@@ -330,7 +329,7 @@ fn detail(i: &Issue) -> Node {
 }
 
 impl App for Board {
-    fn hello(&mut self, out: &mut Outbox, _: &BTreeMap<String, String>) {
+    fn hello(&mut self, out: &mut Outbox, _: &Map<String, Value>) {
         // Signals first: the expressions in the view read them.
         out.signal(json!({
             "new": "", "sort": "manual", "_adding": false, "_saving": false,
@@ -496,7 +495,7 @@ impl Monitor {
 }
 
 impl App for Monitor {
-    fn hello(&mut self, out: &mut Outbox, _: &BTreeMap<String, String>) {
+    fn hello(&mut self, out: &mut Outbox, _: &Map<String, Value>) {
         self.sensors = load_sensors();
         // The shell, by hand, once.
         out.element(card("main").title("Sensors"));

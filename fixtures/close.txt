@@ -1,0 +1,19 @@
+# close ends the session: the tree stays for display, later messages are
+# ignored, and the next hello starts over.
+!start
+< hello {}
+element {"id":"t","type":"text","text":"Hi"}
+=closed null
+close {"reason":"session_not_found"}
+=closed {"reason":"session_not_found"}
+element {"id":"u","type":"text","text":"Ignored"}
+=absent u
+=attrs t {"text":"Hi"}
+!start
+< hello {}
+=closed null
+signal {"a":1}
+=signals {"a":1}
+=absent t
+close {}
+=closed {}

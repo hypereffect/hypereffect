@@ -260,7 +260,29 @@ class Log:
         )
 
 
-ServerMessage: TypeAlias = "Element | Remove | Signal | Metadata | Log"
+@dataclass(frozen=True)
+class Close:
+    """The server is ending the session, for a reason that a protocol built
+    on top of hypereffect defines (not hypereffect itself)."""
+
+    reason: str | None = None
+    tag = "close"
+
+    def to_json(self) -> dict[str, Json]:
+        return {} if self.reason is None else {"reason": self.reason}
+
+    def to_line(self) -> str:
+        return encode_line("close", self.to_json())
+
+    @classmethod
+    def from_json(cls, body: dict[str, Json]) -> Close:
+        """Reads a close message. A ``reason`` that is not a string is
+        ignored."""
+        reason = body.get("reason")
+        return cls(reason if isinstance(reason, str) else None)
+
+
+ServerMessage: TypeAlias = "Element | Remove | Signal | Metadata | Log | Close"
 
 
 def parse_server_message(line: str) -> ServerMessage:
@@ -283,18 +305,20 @@ def server_message_from_parts(tag: str, body: dict[str, Json]) -> ServerMessage:
         return Metadata.from_json(body)
     if tag == "log":
         return Log.from_json(body)
+    if tag == "close":
+        return Close.from_json(body)
     raise ParseError(ParseErrorKind.UNKNOWN_TAG, tag)
 
 
 @dataclass(frozen=True)
 class Hello:
-    """Opens a session. The params are chosen by whoever opened it (for
-    example, taken from the address) and are strings only."""
+    """Opens a session. The members of ``body`` mean nothing to hypereffect:
+    a protocol built on top of it defines them."""
 
-    params: dict[str, str] = field(default_factory=dict)
+    body: dict[str, Json] = field(default_factory=dict)
 
     def to_line(self) -> str:
-        return encode_line("hello", {"params": self.params} if self.params else {})
+        return encode_line("hello", self.body)
 
 
 @dataclass
@@ -328,13 +352,7 @@ def parse_renderer_message(line: str) -> RendererMessage:
     """Parses a line (without its line feed). Raises ParseError."""
     tag, body = parse_line(line)
     if tag == "hello":
-        params = body.get("params", {})
-        if not isinstance(params, dict):
-            raise ParseError(ParseErrorKind.INVALID, "params: not an object")
-        for k, v in params.items():
-            if not isinstance(v, str):
-                raise ParseError(ParseErrorKind.INVALID, f"params: {k} is not a string")
-        return Hello(params)  # type: ignore[arg-type]
+        return Hello(body)
     if tag == "action":
         name, signals = body.get("name"), body.get("signals", {})
         if not isinstance(name, str):

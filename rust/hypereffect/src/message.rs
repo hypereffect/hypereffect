@@ -256,6 +256,8 @@ pub enum ServerMessage {
     Metadata(Metadata),
     /// An event for the user or the host's log.
     Log(Log),
+    /// The server is ending the session.
+    Close(Close),
 }
 
 /// Optional details about the application, sent by the server. A renderer is
@@ -436,6 +438,51 @@ impl From<Log> for ServerMessage {
     }
 }
 
+/// The server is ending the session, for a reason that a protocol built on
+/// top of hypereffect defines.
+///
+/// ```
+/// use hypereffect::Close;
+///
+/// assert_eq!(Close::new("session_not_found").to_line(), "close {\"reason\":\"session_not_found\"}\n");
+/// assert_eq!(Close::default().to_line(), "close {}\n");
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Close {
+    /// Why the session ends. Its values are defined by the protocol built on
+    /// top of hypereffect, not by hypereffect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+impl Close {
+    pub fn new(reason: impl Into<String>) -> Self {
+        Close {
+            reason: Some(reason.into()),
+        }
+    }
+
+    /// Reads a close message. A `reason` that is not a string is ignored.
+    pub fn from_map(body: &Map<String, Value>) -> Self {
+        Close {
+            reason: body
+                .get("reason")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        }
+    }
+
+    pub fn to_line(&self) -> String {
+        encode_line("close", self)
+    }
+}
+
+impl From<Close> for ServerMessage {
+    fn from(close: Close) -> Self {
+        ServerMessage::Close(close)
+    }
+}
+
 impl ServerMessage {
     pub fn remove(id: impl Into<String>) -> Self {
         ServerMessage::Remove { id: id.into() }
@@ -456,6 +503,7 @@ impl ServerMessage {
             ServerMessage::Signal(_) => "signal",
             ServerMessage::Metadata(_) => "metadata",
             ServerMessage::Log(_) => "log",
+            ServerMessage::Close(_) => "close",
         }
     }
 
@@ -466,6 +514,7 @@ impl ServerMessage {
             ServerMessage::Signal(m) => Value::Object(m.clone()),
             ServerMessage::Metadata(m) => serde_json::to_value(m).expect("metadata serializes"),
             ServerMessage::Log(l) => serde_json::to_value(l).expect("log serializes"),
+            ServerMessage::Close(c) => serde_json::to_value(c).expect("close serializes"),
         }
     }
 
@@ -521,6 +570,7 @@ impl ServerMessage {
             "signal" => Ok(ServerMessage::Signal(body)),
             "metadata" => Ok(ServerMessage::Metadata(Metadata::from_map(&body))),
             "log" => Log::from_map(&body).map(ServerMessage::Log),
+            "close" => Ok(ServerMessage::Close(Close::from_map(&body))),
             t => Err(ParseError::UnknownTag(t.to_string())),
         }
     }
@@ -529,11 +579,9 @@ impl ServerMessage {
 /// A message from the renderer to the server.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RendererMessage {
-    /// Opens a session. The params are chosen by whoever opened it (for
-    /// example, taken from the address) and are strings only.
-    Hello {
-        params: BTreeMap<String, String>,
-    },
+    /// Opens a session. The object's members mean nothing to hypereffect:
+    /// a protocol built on top of it defines them.
+    Hello(Map<String, Value>),
     Action(Action),
 }
 
@@ -563,12 +611,7 @@ impl Action {
 impl RendererMessage {
     pub fn to_line(&self) -> String {
         match self {
-            RendererMessage::Hello { params } if params.is_empty() => {
-                encode_line("hello", &serde_json::json!({}))
-            }
-            RendererMessage::Hello { params } => {
-                encode_line("hello", &serde_json::json!({ "params": params }))
-            }
+            RendererMessage::Hello(body) => encode_line("hello", body),
             RendererMessage::Action(a) => encode_line("action", a),
         }
     }
@@ -580,26 +623,10 @@ impl RendererMessage {
             if let Ok(a) = serde_json::from_str(json) {
                 return Ok(RendererMessage::Action(a));
             }
-        } else if let Some(json) = fast.strip_prefix("hello ") {
-            #[derive(Deserialize)]
-            struct Hello {
-                #[serde(default)]
-                params: BTreeMap<String, String>,
-            }
-            if let Ok(Hello { params }) = serde_json::from_str(json) {
-                return Ok(RendererMessage::Hello { params });
-            }
         }
         let (tag, body) = parse_line(line)?;
         match tag {
-            "hello" => {
-                let params = match body.get("params") {
-                    None => BTreeMap::new(),
-                    Some(v) => serde_json::from_value(v.clone())
-                        .map_err(|e| ParseError::Invalid(format!("params: {e}")))?,
-                };
-                Ok(RendererMessage::Hello { params })
-            }
+            "hello" => Ok(RendererMessage::Hello(body)),
             "action" => serde_json::from_value(Value::Object(body))
                 .map(RendererMessage::Action)
                 .map_err(|e| ParseError::Invalid(e.to_string())),
@@ -744,13 +771,11 @@ mod tests {
         assert_eq!(m.to_line(), "action {\"name\":\"archive\",\"payload\":{\"contact\":7},\"signals\":{\"filter\":\"all\"}}\n");
         assert_eq!(
             RendererMessage::parse("hello {}").unwrap(),
-            RendererMessage::Hello {
-                params: BTreeMap::new()
-            }
+            RendererMessage::Hello(Map::new())
         );
-        let m = RendererMessage::parse(r#"hello {"params":{"room":"abc"}}"#).unwrap();
-        assert_eq!(m.to_line(), "hello {\"params\":{\"room\":\"abc\"}}\n");
-        assert!(RendererMessage::parse(r#"hello {"params":{"n":1}}"#).is_err());
+        let line = r#"hello {"params":{"room":"abc"},"n":1}"#;
+        let m = RendererMessage::parse(line).unwrap();
+        assert_eq!(m.to_line(), format!("{line}\n"));
     }
 
     #[test]
@@ -781,6 +806,18 @@ mod tests {
             ServerMessage::Log(Log::new("Hi"))
         );
         assert!(ServerMessage::parse(r#"log {"detail":"no summary"}"#).is_err());
+    }
+
+    #[test]
+    fn close() {
+        let line = r#"close {"reason":"session_not_found"}"#;
+        let m = ServerMessage::parse(line).unwrap();
+        assert_eq!(m, ServerMessage::Close(Close::new("session_not_found")));
+        assert_eq!(m.to_line(), format!("{line}\n"));
+        assert_eq!(
+            ServerMessage::parse(r#"close {"reason":1}"#).unwrap(),
+            ServerMessage::Close(Close::default())
+        );
     }
 
     #[test]

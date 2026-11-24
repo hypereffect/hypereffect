@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Generic, TypeVar
 
-from .message import Action, Element, Hello, Json, LineBuffer, Log, Metadata, ParseError, Remove, \
+from .message import Action, Close, Element, Hello, Json, LineBuffer, Log, Metadata, ParseError, Remove, \
     ServerMessage, Signal, encode_line, parse_renderer_message
 
 
@@ -41,6 +41,12 @@ class Outbox:
         element tree or the signals."""
         self.send(log)
 
+    def close(self, close: Close) -> None:
+        """Ends the session, for a reason that a protocol built on top of
+        hypereffect defines. The host should close the transport after
+        sending it."""
+        self.send(close)
+
     def is_empty(self) -> bool:
         return not self._out
 
@@ -59,8 +65,12 @@ class App:
     """The logic of one session. A new app is created for every hello, and
     dropped when the session ends."""
 
-    def hello(self, out: Outbox, params: dict[str, str]) -> None:
-        """Called on hello. The app should build the initial interface."""
+    def hello(self, out: Outbox, hello: dict[str, Json]) -> None:
+        """Called on hello. The app should build the initial interface.
+
+        ``hello`` is the hello's object. Its members mean nothing to
+        hypereffect: a protocol built on top of it defines them, and they are
+        user input."""
         raise NotImplementedError
 
     def action(self, out: Outbox, action: Action) -> None:
@@ -103,7 +113,7 @@ class Server(Generic[A]):
                 continue
             if isinstance(m, Hello):
                 self._app = self._new_app()
-                self._app.hello(self.output, m.params)
+                self._app.hello(self.output, m.body)
             elif self._app is not None:
                 self._app.action(self.output, m)
 

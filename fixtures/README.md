@@ -15,6 +15,8 @@ Go and Python clients all run them). Lines are:
 - `=children id [ids]` — the children of `id` (`-` for the root).
 - `=signals {json}` — the signals are exactly this.
 - `=metadata {json}` — the application metadata is exactly this.
+- `=closed json` — the `close` message the server ended the session with, or
+  `null` if it sent none.
 - `=logs [json]` — the log messages received since the last check are
   exactly this.
 - `=absent id` — no element has this id.

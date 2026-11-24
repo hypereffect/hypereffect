@@ -48,7 +48,7 @@ class Todos(App):
             .on_press(Handler(action="delete", payload=id)),
         ]
 
-    def hello(self, out: Outbox, params: dict[str, str]) -> None:
+    def hello(self, out: Outbox, hello: dict[str, Json]) -> None:
         out.signal({
             "new": "",
             "done": {t.id: t.done for t in self.tasks},

@@ -23,7 +23,9 @@
   - `remove`: delete one element and its subtree,
   - `signal`: a JSON Merge Patch (RFC 7386) on the signals,
   - `metadata`: optional app name, description and icon,
-  - `log`: an event for the user or the host's log, without changing the UI.
+  - `log`: an event for the user or the host's log, without changing the UI,
+  - `close` (rare): the server ends the session, with a `reason` a protocol
+    on top of hypereffect defines.
 - The renderer sends `hello` once, then `action` messages when the user
   triggers a handler. Each action carries all non-local signals.
 
@@ -104,7 +106,7 @@ use hypereffect::{cel, json, Action, App, Handler, Outbox};
 struct Counter { count: i64 }
 
 impl App for Counter {
-    fn hello(&mut self, out: &mut Outbox, _params: &std::collections::BTreeMap<String, String>) {
+    fn hello(&mut self, out: &mut Outbox, _hello: &hypereffect::Map<String, hypereffect::Value>) {
         out.signal(json!({ "count": 0 }));
         out.element(column("main"));
         out.element(text("value").parent("main").text(cel("'Count: ' + string(s.count)")));
@@ -124,7 +126,7 @@ Go (`go get github.com/hypereffect/hypereffect/go`):
 ```go
 type Counter struct{ count int }
 
-func (c *Counter) Hello(out *he.Outbox, params map[string]string) {
+func (c *Counter) Hello(out *he.Outbox, _ he.Hello) {
 	out.Signal(map[string]any{"count": 0})
 	out.Element(ui.Column("main"))
 	out.Element(ui.Text("value").Parent("main").Text(he.Cel("'Count: ' + string(s.count)")))
@@ -146,7 +148,7 @@ class Counter(App):
     def __init__(self) -> None:
         self.count = 0
 
-    def hello(self, out: Outbox, params: dict[str, str]) -> None:
+    def hello(self, out: Outbox, hello: dict[str, Json]) -> None:
         out.signal({"count": 0})
         out.element(ui.column("main"))
         out.element(ui.text("value").parent("main").text(cel("'Count: ' + string(s.count)")))
@@ -255,11 +257,26 @@ must see and act on.
 out.log(Log::new("Saved").detail("3 files updated").kind(LogType::Success));
 ```
 
+### `close`
+
+Optional and rarely needed: the server ends the session, with an optional
+`reason` string whose values a protocol built on top of hypereffect
+defines (hypereffect defines none). Close the transport right after sending
+it. The renderer ignores anything after it and keeps the last interface on
+screen, disabled. To report an error the user can act on, show it in the
+interface instead.
+
+```rust
+out.close(Close::new("session_not_found"));
+```
+
 ### `hello`
 
-Carries string `params` chosen by whoever opened the session (for example
-from a URL). They are user input. The session starts with no elements and
-signals `{}`. Build the initial interface here: **signals first** (so
+A JSON object whose members hypereffect does not define: a protocol built
+on top of it, or the host that opens the session, gives them their meaning
+(a browser may pass parameters taken from an address, for example). They
+are user input; ignore the ones you do not use. The session starts with no
+elements and signals `{}`. Build the initial interface here: **signals first** (so
 expressions have something to read), then elements, parents before
 children.
 

@@ -46,10 +46,9 @@ test('renderer messages', () => {
   assert.equal(m.action.signal('filter'), 'all');
   assert.deepEqual(m.action.payload, { contact: 7 });
   assert.equal(rendererMessageLine(m), 'action {"name":"archive","payload":{"contact":7},"signals":{"filter":"all"}}\n');
-  assert.deepEqual(parseRendererMessage('hello {}'), { tag: 'hello', params: {} });
-  const h = parseRendererMessage('hello {"params":{"room":"abc"}}');
-  assert.equal(rendererMessageLine(h), 'hello {"params":{"room":"abc"}}\n');
-  assert.throws(() => parseRendererMessage('hello {"params":{"n":1}}'), ParseError);
+  assert.deepEqual(parseRendererMessage('hello {}'), { tag: 'hello', body: {} });
+  const h = parseRendererMessage('hello {"params":{"room":"abc"},"n":1}');
+  assert.equal(rendererMessageLine(h), 'hello {"params":{"room":"abc"},"n":1}\n');
 });
 
 test('server messages', () => {
@@ -66,6 +65,10 @@ test('server messages', () => {
     tag: 'log', log: { summary: 'Hi', type: 'info' },
   });
   assert.throws(() => parseServerMessage('log {"detail":"no summary"}'), ParseError);
+  const close = parseServerMessage('close {"reason":"session_not_found"}');
+  assert.deepEqual(close, { tag: 'close', close: { reason: 'session_not_found' } });
+  assert.equal(serverMessageLine(close), 'close {"reason":"session_not_found"}\n');
+  assert.deepEqual(parseServerMessage('close {"reason":1}'), { tag: 'close', close: {} });
   assert.throws(() => parseServerMessage('element {"id":"x","type":"marquee"}'), ParseError);
 });
 

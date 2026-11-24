@@ -174,6 +174,14 @@ func run(t *testing.T, path string) {
 				if got := c.TakeOpens(); !slices.Equal(got, want) {
 					fail(at, "opened %q", got)
 				}
+			case "closed":
+				var got any
+				if cl := c.Closed(); cl != nil {
+					got = normal(*cl)
+				}
+				if !same(got, decode(t, args)) {
+					fail(at, "closed is %s", jsonx.MustMarshal(got))
+				}
 			case "logs":
 				if got := normal(c.TakeLogs()); !same(got, decode(t, args)) {
 					fail(at, "logs are %s", jsonx.MustMarshal(got))

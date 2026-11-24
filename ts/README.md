@@ -46,7 +46,8 @@ class Counter implements App {
   stream of bytes or text into lines.
 - `mergePatch`, `stripLocal`, `parsePath` and friends handle signals.
 - `Server` drives an `App` from what a renderer sends, creating a new app on
-  every hello. An app with `tick` and `tickInterval` gets a timer.
+  every hello. `hello` gets the hello's object, whose members a protocol built
+  on top of hypereffect defines. An app with `tick` and `tickInterval` gets a timer.
 
 The library does not open connections. Any transport that carries lines
 works: pass what arrives to `server.receive`, then send
@@ -83,6 +84,7 @@ const session = new Session({
   onUpdate: (u) => redraw(u), // {reset, created, updated, removed, reordered, connection, metadata}
   onOpen: (url) => maybeOpen(url),
   onLog: (log) => showLog(log), // {summary, detail?, type}
+  onClose: (close) => ws.close(), // the server ended the session: {reason?}
 });
 ws.onopen = () => session.start(); // sends hello
 ws.onmessage = (e) => session.receive(e.data + '\n');

@@ -4,11 +4,10 @@
 //! module.
 
 use crate::message::{
-    encode_line, parse_line, Action, Element, LineBuffer, Log, Metadata, RendererMessage,
+    encode_line, parse_line, Action, Close, Element, LineBuffer, Log, Metadata, RendererMessage,
     ServerMessage,
 };
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
 
 /// Collects messages to send to the renderer, as lines.
 #[derive(Debug, Default)]
@@ -47,6 +46,13 @@ impl Outbox {
     /// element tree or the signals.
     pub fn log(&mut self, log: Log) {
         self.send(log);
+    }
+
+    /// Ends the session, for a reason that a protocol built on top of
+    /// hypereffect defines. The host should close the transport after
+    /// sending it.
+    pub fn close(&mut self, close: Close) {
+        self.send(close);
     }
 
     /// Sends a message whose tag a protocol built on top of hypereffect
@@ -93,7 +99,7 @@ fn is_custom_tag(tag: &str) -> bool {
         && tag.bytes().all(|b| b.is_ascii_lowercase())
         && !matches!(
             tag,
-            "element" | "remove" | "signal" | "metadata" | "log" | "hello" | "action"
+            "element" | "remove" | "signal" | "metadata" | "log" | "close" | "hello" | "action"
         )
 }
 
@@ -101,7 +107,11 @@ fn is_custom_tag(tag: &str) -> bool {
 /// every hello, and dropped when the session ends.
 pub trait App {
     /// Called on hello. The app should build the initial interface.
-    fn hello(&mut self, out: &mut Outbox, params: &BTreeMap<String, String>);
+    ///
+    /// `hello` is the hello's object. Its members mean nothing to
+    /// hypereffect: a protocol built on top of it defines them, and they are
+    /// user input. Read them with [`serde_json::from_value`] for a typed view.
+    fn hello(&mut self, out: &mut Outbox, hello: &Map<String, Value>);
 
     /// Called for each action. The action's contents are user input.
     fn action(&mut self, out: &mut Outbox, action: &Action);
@@ -148,9 +158,9 @@ impl<A: App + Default> Server<A> {
     pub fn receive(&mut self, bytes: &[u8]) {
         for line in self.input.push(bytes) {
             match RendererMessage::parse(&line) {
-                Ok(RendererMessage::Hello { params }) => {
+                Ok(RendererMessage::Hello(hello)) => {
                     let mut app = A::default();
-                    app.hello(&mut self.out, &params);
+                    app.hello(&mut self.out, &hello);
                     self.app = Some(app);
                 }
                 Ok(RendererMessage::Action(a)) => {
@@ -289,13 +299,12 @@ macro_rules! wasm_app {
 ///
 /// ```
 /// use hypereffect::server::{App, Loopback, Outbox};
-/// use hypereffect::{json, ui, Action, Handler};
-/// use std::collections::BTreeMap;
+/// use hypereffect::{json, ui, Action, Handler, Map, Value};
 ///
 /// #[derive(Default)]
 /// struct Hi;
 /// impl App for Hi {
-///     fn hello(&mut self, out: &mut Outbox, _: &BTreeMap<String, String>) {
+///     fn hello(&mut self, out: &mut Outbox, _: &Map<String, Value>) {
 ///         out.element(ui::button("b").on_press(Handler::action("hi")));
 ///     }
 ///     fn action(&mut self, out: &mut Outbox, _: &Action) {
@@ -322,16 +331,17 @@ impl<A: App + Default> Default for Loopback<A> {
 impl<A: App + Default> Loopback<A> {
     /// Starts a session.
     pub fn new() -> Self {
-        Self::with_params(&BTreeMap::new())
+        Self::with_hello(&Map::new())
     }
 
-    /// Starts a session whose hello carries these params.
-    pub fn with_params(params: &BTreeMap<String, String>) -> Self {
+    /// Starts a session whose hello carries this object (see
+    /// [`Client::hello_with`](crate::client::Client::hello_with)).
+    pub fn with_hello<T: serde::Serialize + ?Sized>(hello: &T) -> Self {
         let mut l = Loopback {
             client: crate::client::Client::new(),
             server: Server::new(),
         };
-        let hello = l.client.hello_with(params);
+        let hello = l.client.hello_with(hello);
         l.server.receive(hello.as_bytes());
         l.pump();
         l

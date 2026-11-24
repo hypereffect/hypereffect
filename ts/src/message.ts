@@ -248,6 +248,17 @@ export function logFromObject(body: JsonObject): Log {
   return log;
 }
 
+// The server is ending the session, for a reason that a protocol built on
+// top of hypereffect defines (not hypereffect itself).
+export interface Close {
+  reason?: string;
+}
+
+// Reads a close message. A `reason` that is not a string is ignored.
+export function closeFromObject(body: JsonObject): Close {
+  return typeof body.reason === 'string' ? { reason: body.reason } : {};
+}
+
 // A message from the server to the renderer.
 export type ServerMessage =
   | { tag: 'element'; element: Element }
@@ -255,7 +266,8 @@ export type ServerMessage =
   // A merge patch for the signals.
   | { tag: 'signal'; patch: JsonObject }
   | { tag: 'metadata'; metadata: Metadata }
-  | { tag: 'log'; log: Log };
+  | { tag: 'log'; log: Log }
+  | { tag: 'close'; close: Close };
 
 // The message as a line, including the final line feed.
 export function serverMessageLine(m: ServerMessage): string {
@@ -265,6 +277,7 @@ export function serverMessageLine(m: ServerMessage): string {
     case 'signal': return encodeLine('signal', m.patch);
     case 'metadata': return encodeLine('metadata', m.metadata);
     case 'log': return encodeLine('log', m.log);
+    case 'close': return encodeLine('close', m.close);
   }
 }
 
@@ -283,6 +296,7 @@ export function serverMessageFromParts(tag: string, body: JsonObject): ServerMes
     case 'signal': return { tag, patch: body };
     case 'metadata': return { tag, metadata: metadataFromObject(body) };
     case 'log': return { tag, log: logFromObject(body) };
+    case 'close': return { tag, close: closeFromObject(body) };
   }
   throw new ParseError('unknown-tag', tag);
 }
@@ -313,33 +327,23 @@ export class Action {
   }
 }
 
-// A message from the renderer to the server. hello opens a session; its
-// params are chosen by whoever opened it (for example, taken from the
-// address) and are strings only.
+// A message from the renderer to the server. hello opens a session; the
+// members of its body mean nothing to hypereffect: a protocol built on top of
+// it defines them.
 export type RendererMessage =
-  | { tag: 'hello'; params: Record<string, string> }
+  | { tag: 'hello'; body: JsonObject }
   | { tag: 'action'; action: Action };
 
 export function rendererMessageLine(m: RendererMessage): string {
   if (m.tag === 'action') return encodeLine('action', m.action);
-  return encodeLine('hello', Object.keys(m.params).length ? { params: m.params } : {});
+  return encodeLine('hello', m.body);
 }
 
 // Parses a line (without its line feed). Throws ParseError.
 export function parseRendererMessage(line: string): RendererMessage {
   const { tag, body } = parseLine(line);
   switch (tag) {
-    case 'hello': {
-      const params: Record<string, string> = {};
-      if (body.params !== undefined) {
-        if (!isObject(body.params)) throw new ParseError('invalid', 'params: not an object');
-        for (const [k, v] of Object.entries(body.params)) {
-          if (typeof v !== 'string') throw new ParseError('invalid', `params: ${k} is not a string`);
-          params[k] = v;
-        }
-      }
-      return { tag, params };
-    }
+    case 'hello': return { tag, body };
     case 'action': {
       const { name, payload, signals = {} } = body;
       if (typeof name !== 'string') throw new ParseError('invalid', 'action needs a string name');

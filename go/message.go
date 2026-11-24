@@ -275,7 +275,7 @@ func (h Handler) WithIndicator(path string) Handler {
 }
 
 // A ServerMessage is a message from the server to the renderer: an
-// *Element, a Remove, a Signal, a Metadata or a Log.
+// *Element, a Remove, a Signal, a Metadata, a Log or a Close.
 type ServerMessage interface {
 	Tag() string
 	// Line returns the message as a line, including the final line feed.
@@ -300,6 +300,9 @@ func (Metadata) serverMessage() {}
 func (m Log) Line() string      { return encodeLine("log", m) }
 func (Log) Tag() string         { return "log" }
 func (Log) serverMessage()      {}
+func (m Close) Line() string    { return encodeLine("close", m) }
+func (Close) Tag() string       { return "close" }
+func (Close) serverMessage()    {}
 
 // Signal is a merge patch for the signals.
 type Signal map[string]any
@@ -432,6 +435,21 @@ func LogFromMap(body map[string]any) (Log, error) {
 	return l, nil
 }
 
+// Close ends the session, for a reason that a protocol built on top of
+// hypereffect defines.
+type Close struct {
+	// Reason says why the session ends. Its values are defined by the
+	// protocol built on top of hypereffect, not by hypereffect.
+	Reason string `json:"reason,omitempty"`
+}
+
+// CloseFromMap reads a close message. A reason that is not a string is
+// ignored.
+func CloseFromMap(body map[string]any) Close {
+	reason, _ := body["reason"].(string)
+	return Close{Reason: reason}
+}
+
 // ParseServerMessage parses a line (without its line feed).
 func ParseServerMessage(line string) (ServerMessage, error) {
 	// Fast path for elements, which also keeps the order of attributes.
@@ -471,6 +489,8 @@ func ServerMessageFromParts(tag string, body map[string]any) (ServerMessage, err
 		return MetadataFromMap(body), nil
 	case "log":
 		return LogFromMap(body)
+	case "close":
+		return CloseFromMap(body), nil
 	}
 	return nil, &ParseError{Kind: ErrUnknownTag, Detail: tag}
 }
@@ -482,17 +502,21 @@ type RendererMessage interface {
 	rendererMessage()
 }
 
-// Hello opens a session. The params are chosen by whoever opened it (for
-// example, taken from the address) and are strings only.
-type Hello struct {
-	Params map[string]string
-}
+// Hello opens a session. Its members mean nothing to hypereffect: a
+// protocol built on top of it defines them.
+type Hello map[string]any
 
 func (h Hello) Line() string {
-	if len(h.Params) == 0 {
-		return encodeLine("hello", map[string]any{})
+	if h == nil {
+		h = Hello{}
 	}
-	return encodeLine("hello", map[string]any{"params": h.Params})
+	return encodeLine("hello", map[string]any(h))
+}
+
+// Decode decodes the hello into v, typically a struct with the members a
+// protocol built on top of hypereffect defines.
+func (h Hello) Decode(v any) error {
+	return jsonx.Decode(jsonx.MustMarshal(map[string]any(h)), v)
 }
 
 func (Hello) rendererMessage() {}
@@ -547,21 +571,7 @@ func ParseRendererMessage(line string) (RendererMessage, error) {
 	}
 	switch tag {
 	case "hello":
-		h := Hello{Params: map[string]string{}}
-		if p, ok := body["params"]; ok {
-			m, ok := p.(map[string]any)
-			if !ok {
-				return nil, &ParseError{Kind: ErrInvalid, Detail: "params: not an object"}
-			}
-			for k, v := range m {
-				s, ok := v.(string)
-				if !ok {
-					return nil, &ParseError{Kind: ErrInvalid, Detail: "params: " + k + " is not a string"}
-				}
-				h.Params[k] = s
-			}
-		}
-		return h, nil
+		return Hello(body), nil
 	case "action":
 		name, ok := body["name"].(string)
 		if !ok {

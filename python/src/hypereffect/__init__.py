@@ -16,6 +16,7 @@ from . import signals, ui
 from .components import Attr, AttrType, Component, accepts
 from .message import (
     Action,
+    Close,
     Element,
     Handler,
     Hello,
@@ -40,7 +41,7 @@ from .message import (
 from .server import App, Outbox, Server
 
 __all__ = [
-    "Action", "App", "Attr", "AttrType", "Component", "Element", "Handler", "Hello", "Json",
+    "Action", "App", "Attr", "AttrType", "Close", "Component", "Element", "Handler", "Hello", "Json",
     "LineBuffer", "Log", "LogType", "Metadata", "Outbox", "ParseError", "ParseErrorKind",
     "RendererMessage",
     "Remove", "Server", "ServerMessage", "Signal", "accepts", "cel", "encode_line", "is_cel",

@@ -29,7 +29,7 @@ from celpy import celtypes as t
 from . import _cel
 from ._cel import CelError, Program, from_json, to_json, type_name
 from .components import AttrType, Component, accepts
-from .message import Action, Hello, Json, LineBuffer, Log, Metadata, ServerMessage, is_cel, parse_line
+from .message import Action, Close, Hello, Json, LineBuffer, Log, Metadata, ServerMessage, is_cel, parse_line
 from .server import App, Server
 from .signals import get_path, has_path, merge_patch_tracked, parse_path, path_patch, strip_local
 
@@ -108,6 +108,7 @@ class Client:
         self._metadata = Metadata()
         self._cel_signals: Any = None
         self._connected = False
+        self._closed: Close | None = None
         self._reset_pending = False
         self._reader = LineBuffer()
         self._changes = Changes()
@@ -117,15 +118,16 @@ class Client:
 
     # --- transport ---------------------------------------------------------
 
-    def hello(self, params: dict[str, str] | None = None) -> str:
-        """Begins a session and returns the hello line to send, with params
-        for the app: strings chosen by whoever opened the session, such as
-        the ones in its address. The previous tree is kept until the first
-        server message of the new session."""
+    def hello(self, body: dict[str, Json] | None = None) -> str:
+        """Begins a session and returns the hello line to send, with ``body``
+        as the hello's object. Its members mean nothing to hypereffect: a
+        protocol built on top of it defines them. The previous tree is kept
+        until the first server message of the new session."""
         self._reader = LineBuffer()
         self._connected = True
+        self._closed = None
         self._reset_pending = True
-        line = Hello(dict(params or {})).to_line()
+        line = Hello(dict(body or {})).to_line()
         if not self._nodes:
             self._reset()
         self._changes.connection = True
@@ -146,6 +148,9 @@ class Client:
 
     def receive_message(self, tag: str, body: dict[str, Json]) -> None:
         """Processes a message given as a tag and its JSON object."""
+        if self._closed is not None:
+            self._diag(f"ignored '{tag}' after close")
+            return
         if self._reset_pending:
             self._reset()
         if tag == "element":
@@ -162,6 +167,9 @@ class Client:
                 self._logs.append(Log.from_json(body))
             except ValueError as e:
                 self._diag(f"ignored log: {e}")
+        elif tag == "close":
+            self._closed = Close.from_json(body)
+            self.close()
         else:
             self._diag(f"ignored message with unknown tag '{tag}'")
 
@@ -177,6 +185,12 @@ class Client:
     @property
     def connected(self) -> bool:
         return self._connected
+
+    @property
+    def closed(self) -> Close | None:
+        """The close message the server ended the session with, or None if it
+        sent none. Cleared by the next hello."""
+        return self._closed
 
     # --- reading -----------------------------------------------------------
 
@@ -594,12 +608,12 @@ A = TypeVar("A", bound=App)
 class Loopback(Generic[A]):
     """Connects a :class:`Client` to a :class:`~hypereffect.Server` in the
     same process, for testing an app without a renderer. Starts a session
-    whose hello carries ``params``."""
+    whose hello carries ``hello``."""
 
-    def __init__(self, new_app: Callable[[], A], params: dict[str, str] | None = None) -> None:
+    def __init__(self, new_app: Callable[[], A], hello: dict[str, Json] | None = None) -> None:
         self.client = Client()
         self.server: Server[A] = Server(new_app)
-        self.server.receive(self.client.hello(params))
+        self.server.receive(self.client.hello(hello))
         self.pump()
 
     def pump(self) -> None:
