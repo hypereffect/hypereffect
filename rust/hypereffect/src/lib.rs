@@ -13,15 +13,19 @@
 //!   elements with resolved attribute values.
 //! - [`vtree`]: build the interface as a tree from your
 //!   data, and send it, or only what changed since the previous tree.
+//! - [`file`]: the files a user picks in a `file` control, and putting their
+//!   content back together on the server.
 
 pub mod client;
 pub mod component;
+pub mod file;
 pub mod message;
 pub mod server;
 pub mod signals;
 pub mod vtree;
 
 pub use component::Component;
+pub use file::{FileChunk, FileInfo, Files};
 pub use message::{
     cel, is_cel, ui, Action, Close, Element, Handler, LineBuffer, Log, LogType, Metadata,
     ParseError, RendererMessage, ServerMessage,

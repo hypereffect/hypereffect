@@ -39,7 +39,7 @@ use hypereffect::vtree::{self, button, card, column, list, row, text, Node};
 - `Node` is an element plus its children. The constructors (`column`,
   `row`, `card`, `list`, `tabs`, `tab`, `dialog`, `text`, `notice`, `badge`,
   `image`, `divider`, `progress`, `button`, `input`, `checkbox`, `select`,
-  `slider`) take an id and return a `Node` with the same setters as
+  `slider`, `file`) take an id and return a `Node` with the same setters as
   `ui::*` elements (`label`, `variant`, `bind`, `on_press`, `set`, …).
   There is no `parent` or `before`: they come from the node's place in the
   tree.

@@ -123,7 +123,8 @@ signal {"user":{"unread":null}}       <span class="c"># unread is deleted</span>
           A control with <code>bind</code> — <a href="components.html#input">input</a>,
           <a href="components.html#checkbox">checkbox</a>,
           <a href="components.html#select">select</a>,
-          <a href="components.html#slider">slider</a> or <a href="components.html#tabs">tabs</a> —
+          <a href="components.html#slider">slider</a>, <a href="components.html#file">file</a>
+          or <a href="components.html#tabs">tabs</a> —
           is tied to the value at its path in both directions.
         </p>
         <dl>
@@ -139,7 +140,8 @@ signal {"user":{"unread":null}}       <span class="c"># unread is deleted</span>
             When the user changes the control, the renderer writes the new value at the path, as the
             patch <code>{"user":{"name":"Grace"}}</code> for <code>user.name</code>. Missing objects
             along the path are created. The value has the type the component describes: a string for
-            an input, a bool for a checkbox, a number for a slider.
+            an input, a bool for a checkbox, a number for a slider, a list of file objects for a
+            file control.
           </dd>
         </dl>
         <p>

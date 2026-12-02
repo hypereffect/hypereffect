@@ -39,7 +39,7 @@ are expressions over the state.
 
 ## The pieces
 
-- **Elements** form a tree built from a fixed set of eighteen components. They carry semantic
+- **Elements** form a tree built from a fixed set of nineteen components. They carry semantic
   variants (`h2`, `warning`, `primary`), never colours or margins, so each renderer is free to look
   native.
 - **Signals** are the shared state: a JSON object patched with JSON Merge Patch (RFC 7386). Names

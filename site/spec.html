@@ -73,7 +73,7 @@
           <dt>Server</dt>
           <dd>
             The process that produces element, remove, signal, metadata and log messages and
-            receives actions. It owns application state.
+            receives actions and files. It owns application state.
           </dd>
           <dt>Renderer</dt>
           <dd>
@@ -354,6 +354,84 @@ hello {"params":{"room":"abc"}}</pre>
           Removing local signals means: for every object in the signals, at any depth, omit each
           member whose key begins with <code>_</code>. Arrays are copied as they are; objects inside
           arrays are filtered in the same way.
+        </p>
+
+        <h3 id="msg-file"><span class="num">6.3</span><code>file</code></h3>
+        <p>
+          Carries part of the content of a file that the user picked in a
+          <a href="components.html#file"><code>file</code></a> control.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Type</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>id</code></td>
+              <td>string</td>
+              <td>Required. The id of the file, as in the bound signal.</td>
+            </tr>
+            <tr>
+              <td><code>offset</code></td>
+              <td>integer</td>
+              <td>
+                Optional. The position in the file of the first byte of <code>data</code>. When
+                absent, <code>data</code> follows the previous <code>file</code> message with the
+                same <code>id</code>, or starts the file if there is none.
+              </td>
+            </tr>
+            <tr>
+              <td><code>data</code></td>
+              <td>string</td>
+              <td>
+                Required. Bytes of the file, in base64 with padding (RFC 4648, section 4).
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <pre>
+file {"id":"f1","offset":0,"data":"JVBERi0xLjcKJeLjz9MK..."}
+file {"id":"f1","offset":524288,"data":"..."}
+action {"name":"submit","signals":{"receipt":[{"id":"f1","name":"receipt.pdf","type":"application/pdf","size":702311}]}}</pre>
+        <p>When the user picks files in a <code>file</code> control, the renderer:</p>
+        <ol>
+          <li>
+            Gives each file an id, a non-empty string that no other file of the session has.
+          </li>
+          <li>
+            Sends the content of each file, in order, as one or more <code>file</code> messages.
+            The <code>data</code> of a message MUST decode to at most 524288 bytes (512 KiB), so
+            that its line fits in the 1 MiB that every receiver accepts (section 3). An empty file
+            is sent as one message with empty <code>data</code>.
+          </li>
+          <li>
+            Writes the list of the files to the bound signal, as a merge patch, each as a
+            <em>file object</em>:
+            <code>{"id":"f1","name":"receipt.pdf","type":"application/pdf","size":702311}</code>.
+            <code>name</code> is the file's name without any directory, <code>type</code> its
+            media type or <code>""</code> if unknown, and <code>size</code> its size in bytes.
+          </li>
+          <li>Runs the control's <code>onChange</code> handler, if it has one (section 10).</li>
+        </ol>
+        <p>
+          Since messages are processed in order, every <code>file</code> message of a file reaches
+          the server before any action whose signals contain its file object. The server finds the
+          content of a file by its id, and knows it is complete when it has <code>size</code>
+          bytes. A server keeps the content no longer than the session, and MAY discard it earlier,
+          once the application is done with it. A server MAY limit how much content it keeps and
+          ignore <code>file</code> messages beyond the limit; the files they belong to never
+          complete, and the application should tell the user, for example with the control's
+          <code>error</code>. A <code>file</code> message whose <code>offset</code> is past the
+          end of what has arrived for its id is invalid.
+        </p>
+        <p>
+          A renderer sends <code>file</code> messages only for files the user picked, and only
+          while the transport is open. If the control is disabled or not visible, or the transport
+          is closed, picking does nothing.
         </p>
 
         <h2 id="tree"><span class="num">7</span>The element tree</h2>
@@ -720,7 +798,8 @@ hello {"params":{"room":"abc"}}</pre>
             breaking existing implementations.
           </li>
           <li>
-            Unknown attributes on an element are ignored. Unknown members in <code>action</code>, and
+            Unknown attributes on an element are ignored. Unknown members in <code>action</code> and
+            <code>file</code>, and
             members of <code>hello</code> that the server does not use, are ignored by the
             server.
           </li>
@@ -750,8 +829,8 @@ hello {"params":{"room":"abc"}}</pre>
           </li>
           <li>
             <strong>The server MUST NOT trust renderer messages.</strong> The members of
-            <code>hello</code>, and action names, payloads and signals, are all controlled by
-            whoever operates the renderer. They are user input and
+            <code>hello</code>, action names, payloads and signals, and the names, types, sizes
+            and content of files are all controlled by whoever operates the renderer. They are user input and
             must be validated as such. In particular, a payload containing an id does not prove the
             user was shown a control with that payload.
           </li>
@@ -775,9 +854,19 @@ hello {"params":{"room":"abc"}}</pre>
             Renderers MUST NOT open a URL except in response to the user triggering the handler.
           </li>
           <li>
+            <strong>Files.</strong> A renderer sends a file only when the user picks it in a
+            <code>file</code> control; a server cannot ask for a file by name. A file's name and
+            type are given by the renderer and SHOULD NOT be trusted to name or describe the
+            content: a server that stores files SHOULD choose its own names, and check the content
+            itself. Before using a file, a server checks that the content it received has the
+            <code>size</code> in its file object.
+          </li>
+          <li>
             <strong>Resource use.</strong> A server can send many elements or large signals.
             Renderers MAY limit the number of elements, the depth of the tree, the size of signals
             and the cost of expressions, treating messages that would exceed the limits as invalid.
+            Likewise a renderer can send many or large files, and servers SHOULD limit how much
+            file content they keep (section 6.3).
           </li>
           <li>
             <strong>Transport security</strong> is the responsibility of the transport. Over
@@ -842,6 +931,11 @@ json    = &lt;a JSON object per RFC 8259, containing no LF&gt;</pre>
               <td><code>action</code></td>
               <td>renderer → server</td>
               <td><a href="#msg-action">6.2</a></td>
+            </tr>
+            <tr>
+              <td><code>file</code></td>
+              <td>renderer → server</td>
+              <td><a href="#msg-file">6.3</a></td>
             </tr>
           </tbody>
         </table>

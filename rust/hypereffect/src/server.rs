@@ -3,6 +3,7 @@
 //! [`wasm_app!`](crate::wasm_app), which exports a server from a WebAssembly
 //! module.
 
+use crate::file::Files;
 use crate::message::{
     encode_line, parse_line, Action, Close, Element, LineBuffer, Log, Metadata, RendererMessage,
     ServerMessage,
@@ -99,7 +100,15 @@ fn is_custom_tag(tag: &str) -> bool {
         && tag.bytes().all(|b| b.is_ascii_lowercase())
         && !matches!(
             tag,
-            "element" | "remove" | "signal" | "metadata" | "log" | "close" | "hello" | "action"
+            "element"
+                | "remove"
+                | "signal"
+                | "metadata"
+                | "log"
+                | "close"
+                | "hello"
+                | "action"
+                | "file"
         )
 }
 
@@ -120,6 +129,38 @@ pub trait App {
     /// built on top of hypereffect defines, such as an `invoice`. Like an
     /// action, its contents are user input. Ignored by default.
     fn message(&mut self, _out: &mut Outbox, _tag: &str, _body: &Map<String, Value>) {}
+
+    /// Where the content of the files the user picks is kept, for an app with
+    /// a `file` control. The default, `None`, drops it. An app that returns
+    /// its own [`Files`] finds a file's content there, by the
+    /// [`FileInfo`](crate::FileInfo) in the action's signals, once the action
+    /// arrives:
+    ///
+    /// ```
+    /// # use hypereffect::{server::{App, Outbox}, Action, FileInfo, Files, Map, Value};
+    /// #[derive(Default)]
+    /// struct Upload {
+    ///     files: Files,
+    /// }
+    ///
+    /// impl App for Upload {
+    ///     fn files(&mut self) -> Option<&mut Files> {
+    ///         Some(&mut self.files)
+    ///     }
+    ///
+    ///     fn action(&mut self, out: &mut Outbox, a: &Action) {
+    ///         for info in FileInfo::list(a.signal("receipt").unwrap_or(&Value::Null)) {
+    ///             if let Some(bytes) = self.files.take(&info) {
+    ///                 // store `bytes`
+    ///             }
+    ///         }
+    ///     }
+    /// #   fn hello(&mut self, _: &mut Outbox, _: &Map<String, Value>) {}
+    /// }
+    /// ```
+    fn files(&mut self) -> Option<&mut Files> {
+        None
+    }
 
     /// Called periodically if [`App::tick_interval`] returns a value, with
     /// the host's clock in milliseconds.
@@ -166,6 +207,11 @@ impl<A: App + Default> Server<A> {
                 Ok(RendererMessage::Action(a)) => {
                     if let Some(app) = &mut self.app {
                         app.action(&mut self.out, &a);
+                    }
+                }
+                Ok(RendererMessage::File(chunk)) => {
+                    if let Some(files) = self.app.as_mut().and_then(App::files) {
+                        files.receive(chunk);
                     }
                 }
                 Err(_) => {
@@ -362,6 +408,18 @@ impl<A: App + Default> Loopback<A> {
         self.server.receive(line.as_bytes());
         self.pump();
         true
+    }
+
+    /// Picks files in a `file` control, delivers their content and the
+    /// `onChange` action (if any), and the response. Returns whether anything
+    /// was sent.
+    pub fn pick_files(&mut self, id: &str, files: Vec<crate::client::PickedFile>) -> bool {
+        let lines = self.client.pick_files(id, files);
+        for line in &lines {
+            self.server.receive(line.as_bytes());
+        }
+        self.pump();
+        !lines.is_empty()
     }
 
     /// Writes to a bound signal, as a control does.

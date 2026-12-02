@@ -19,6 +19,7 @@
 //! ```
 
 use crate::component::{accepts, AttrType, Component};
+use crate::file::{FileChunk, FileInfo};
 use crate::message::{
     encode_line, is_cel, parse_line, Close, LineBuffer, Log, Metadata, RendererMessage,
     ServerMessage,
@@ -98,6 +99,16 @@ struct Node {
     reads_signals: bool,
 }
 
+/// A file the user picked, as the host read it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickedFile {
+    /// The file's name, without any directory.
+    pub name: String,
+    /// The media type, or `""` if unknown.
+    pub mime: String,
+    pub data: Vec<u8>,
+}
+
 pub struct Client {
     env: Arc<Env>,
     nodes: HashMap<String, Node>,
@@ -114,6 +125,7 @@ pub struct Client {
     opens: Vec<String>,
     logs: Vec<Log>,
     handlers: HashMap<String, MessageHandler>,
+    next_file: u64,
 }
 
 /// Receives the body of every message with a tag registered with
@@ -154,6 +166,7 @@ impl Client {
             opens: Vec::new(),
             logs: Vec::new(),
             handlers: HashMap::new(),
+            next_file: 0,
         }
     }
 
@@ -406,15 +419,8 @@ impl Client {
             return None;
         }
         let h = n.el.get(event)?.as_object()?.clone();
-        let mut a = Some(id.to_string());
-        while let Some(cur) = a {
-            if self.attr(&cur, "visible") != Some(Value::Bool(true)) {
-                return None;
-            }
-            if self.attr(&cur, "disabled") == Some(Value::Bool(true)) {
-                return None;
-            }
-            a = self.nodes[&cur].parent.clone();
+        if !self.operable(id) {
+            return None;
         }
         if let Some(Value::Object(patch)) = h.get("patch") {
             let p = self.eval_patch(patch, &format!("{id}.{event}"));
@@ -445,6 +451,49 @@ impl Client {
             .unwrap_or_default();
         msg.insert("signals".into(), Value::Object(signals));
         Some(encode_line("action", &msg))
+    }
+
+    /// The user picked `files` in the `file` control `id` (none clears it).
+    /// Returns the lines to send, in order: the `file` messages with their
+    /// content, then the action of `onChange`, if any. The bound signal gets
+    /// a [`FileInfo`] for each file, under a new id. Nothing happens, and
+    /// nothing is returned, if the control cannot be operated or the
+    /// transport is closed. Without `multiple`, only the first file is kept.
+    pub fn pick_files(&mut self, id: &str, files: Vec<PickedFile>) -> Vec<String> {
+        let Some(n) = self.nodes.get(id) else {
+            return Vec::new();
+        };
+        if n.component != Component::File || !self.connected || !self.operable(id) {
+            return Vec::new();
+        }
+        let bind = n.el.get("bind").and_then(Value::as_str).map(str::to_string);
+        let take = if self.attr(id, "multiple") == Some(Value::Bool(true)) {
+            files.len()
+        } else {
+            1
+        };
+        let mut lines = Vec::new();
+        let mut infos = Vec::new();
+        for f in files.into_iter().take(take) {
+            self.next_file += 1;
+            let info = FileInfo {
+                id: format!("f{}", self.next_file),
+                name: f.name,
+                mime: f.mime,
+                size: f.data.len() as u64,
+            };
+            lines.extend(
+                FileChunk::split(&info.id, &f.data)
+                    .iter()
+                    .map(FileChunk::to_line),
+            );
+            infos.push(serde_json::to_value(info).expect("file info serializes"));
+        }
+        if let Some(path) = bind {
+            self.write(&path, Value::Array(infos));
+        }
+        lines.extend(self.trigger(id, "onChange"));
+        lines
     }
 
     // --- changes -----------------------------------------------------------
@@ -499,6 +548,21 @@ impl Client {
     }
 
     // --- internals ---------------------------------------------------------
+
+    /// Whether the element and its ancestors are visible and enabled.
+    fn operable(&self, id: &str) -> bool {
+        let mut a = Some(id.to_string());
+        while let Some(cur) = a {
+            if self.attr(&cur, "visible") != Some(Value::Bool(true)) {
+                return false;
+            }
+            if self.attr(&cur, "disabled") == Some(Value::Bool(true)) {
+                return false;
+            }
+            a = self.nodes[&cur].parent.clone();
+        }
+        true
+    }
 
     fn diag(&self, msg: String) {
         self.diagnostics.borrow_mut().push(msg);

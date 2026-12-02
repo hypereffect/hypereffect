@@ -82,6 +82,7 @@ macro_rules! attribute_setters {
             label => "label", open => "open", value => "value", variant => "variant",
             src => "src", alt => "alt", placeholder => "placeholder", error => "error",
             options => "options", min => "min", max => "max", step => "step", text => "text",
+            accept => "accept", multiple => "multiple",
         }
 
         /// Sets `bind`, the signal path a control reads and writes.
@@ -169,7 +170,7 @@ pub mod ui {
         column => Column, row => Row, card => Card, list => List, tabs => Tabs, tab => Tab,
         dialog => Dialog, text => Text, notice => Notice, badge => Badge, image => Image,
         divider => Divider, progress => Progress, button => Button, input => Input,
-        checkbox => Checkbox, select => Select, slider => Slider,
+        checkbox => Checkbox, select => Select, slider => Slider, file => File,
     }
 }
 
@@ -583,6 +584,8 @@ pub enum RendererMessage {
     /// a protocol built on top of it defines them.
     Hello(Map<String, Value>),
     Action(Action),
+    /// Part of the content of a file the user picked.
+    File(crate::file::FileChunk),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -613,6 +616,7 @@ impl RendererMessage {
         match self {
             RendererMessage::Hello(body) => encode_line("hello", body),
             RendererMessage::Action(a) => encode_line("action", a),
+            RendererMessage::File(f) => f.to_line(),
         }
     }
 
@@ -630,6 +634,7 @@ impl RendererMessage {
             "action" => serde_json::from_value(Value::Object(body))
                 .map(RendererMessage::Action)
                 .map_err(|e| ParseError::Invalid(e.to_string())),
+            "file" => crate::file::FileChunk::from_map(&body).map(RendererMessage::File),
             t => Err(ParseError::UnknownTag(t.to_string())),
         }
     }

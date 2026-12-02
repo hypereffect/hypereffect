@@ -288,6 +288,17 @@ the name, the payload (an id in a payload does not prove the user was shown
 that item) and every signal you read. There is no error message type: show
 errors with ordinary UI (a `notice`, an input's `error`).
 
+### `file`
+
+The content of a file picked in a `file` control, sent before any action that
+names it: `file {"id":"f1","offset":0,"data":"<base64>"}`, at most 512 KiB of
+content per message. The bound signal holds `{"id","name","type","size"}`
+for each file; find the content by `id`, and use it only once you have
+`size` bytes. In Rust, return a `Files` from `App::files` and call
+`files.take(&info)` with each `FileInfo::list(action.signal(path)?)`. Keep
+content no longer than the session, limit how much you keep, and do not
+trust the name or type.
+
 ### Handlers
 
 A handler has any of `patch` (applied locally, leaves may be CEL), `action`
@@ -303,7 +314,8 @@ reply, including early-return and error paths.**
 
 `bind: "a.b"` makes a control read and write `s.a.b`: `input` (string;
 number or null for `variant: "number"`), `checkbox` (bool), `select`
-(option value string), `slider` (number), `tabs` (selected tab id). User
+(option value string), `slider` (number), `tabs` (selected tab id), `file`
+(a list of file objects, written by the renderer only). User
 edits are applied locally and immediately; the server sees them in the
 `signals` of the next action. Add an `onChange` action if the server must
 react to each change. If the server writes a bound path, the control shows
@@ -376,7 +388,7 @@ Containers (accept children): `column`, `row`, `card`, `list`, `tab`,
 goes only at the root (shown as an overlay). Everything else is a leaf.
 
 All components have `visible` (bool, default true). Controls (`button`,
-`input`, `checkbox`, `select`, `slider`) also have `disabled`.
+`input`, `checkbox`, `select`, `slider`, `file`) also have `disabled`.
 
 | Component | Attributes (default) |
 | --- | --- |
@@ -398,6 +410,7 @@ All components have `visible` (bool, default true). Controls (`button`,
 | `checkbox` | `bind`, `label`, `variant` **checkbox**/switch, `onChange` |
 | `select` | `bind`, `label`, `options` `[{"value":..,"label":..}]`, `variant` **dropdown**/radio/segmented, `onChange` |
 | `slider` | `bind`, `label`, `min` (0), `max` (100), `step` (1), `onChange` |
+| `file` | `bind` (list of `{"id","name","type","size"}`), `label`, `accept` (`"image/*,.pdf"`), `multiple` (false), `error`, `onChange` |
 
 Variants are semantic, never colours or sizes: the renderer chooses the
 look. Unknown enum values fall back to the default.

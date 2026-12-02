@@ -6,7 +6,7 @@
     <title>hypereffect components</title>
     <meta
       name="description"
-      content="Reference for the eighteen built-in hypereffect components and their attributes."
+      content="Reference for the nineteen built-in hypereffect components and their attributes."
     />
     <link rel="canonical" href="https://hypereffect.dev/components.html" />
     <link rel="icon" href="logo.svg" type="image/svg+xml" />
@@ -44,7 +44,7 @@
       <div class="doc-head">
         <h1>Components</h1>
         <p class="lede">
-          hypereffect defines eighteen components. Renderers implement all of them. Servers cannot
+          hypereffect defines nineteen components. Renderers implement all of them. Servers cannot
           add more.
         </p>
       </div>
@@ -83,6 +83,7 @@
               <li><a href="#checkbox">checkbox</a></li>
               <li><a href="#select">select</a></li>
               <li><a href="#slider">slider</a></li>
+              <li><a href="#file">file</a></li>
             </ol>
           </li>
         </ol>
@@ -1669,6 +1670,132 @@ element {"id":"select","type":"select","label":"Lorem","options":[{"value":"a","
             </tr>
           </tbody>
         </table>
+        <h3 id="file" class="component"><a href="#file">file</a></h3>
+        <p>
+          Lets the user pick files to send to the server. The bound signal holds a list of
+          <em>file objects</em>, one for each picked file, written by the renderer:
+          <code>{"id":"f1","name":"receipt.pdf","type":"application/pdf","size":702311}</code>.
+          <code>type</code> is <code>""</code> when the renderer does not know it, and
+          <code>size</code> is in bytes. The content is not in the signals: before writing the list,
+          the renderer sends each file in <a href="spec.html#msg-file"><code>file</code></a>
+          messages, so it reaches the server before any action that names it. The server finds the
+          content by <code>id</code>. The control shows the files in the bound signal, so writing
+          <code>[]</code> to it clears the control.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Attribute</th>
+              <th>Type</th>
+              <th>Default</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="common">
+              <td><code>id</code></td>
+              <td>string</td>
+              <td>—</td>
+              <td>Required. Unique within the session. Literal.</td>
+            </tr>
+            <tr class="common">
+              <td><code>type</code></td>
+              <td>string</td>
+              <td>—</td>
+              <td>Required. Always <code>"file"</code>. Literal.</td>
+            </tr>
+            <tr class="common">
+              <td><code>parent</code></td>
+              <td>string</td>
+              <td>root</td>
+              <td>
+                Id of the containing element. Literal. Must be a <code>column</code>,
+                <code>row</code>, <code>card</code>, <code>list</code>, <code>tab</code> or
+                <code>dialog</code>.
+              </td>
+            </tr>
+            <tr class="common">
+              <td><code>before</code></td>
+              <td>string</td>
+              <td>last</td>
+              <td>
+                Id of a sibling to insert before. Omitted means append (new elements) or keep the
+                current position (updates). Literal.
+              </td>
+            </tr>
+            <tr class="common">
+              <td><code>visible</code></td>
+              <td>bool</td>
+              <td><code>true</code></td>
+              <td>
+                <a class="expr" href="expressions.html">expression</a> When false the element and
+                its descendants are not shown and take no space.
+              </td>
+            </tr>
+            <tr class="common">
+              <td><code>disabled</code></td>
+              <td>bool</td>
+              <td><code>false</code></td>
+              <td>
+                <a class="expr" href="expressions.html">expression</a> Shown but cannot be operated,
+                and does not run handlers.
+              </td>
+            </tr>
+            <tr>
+              <td><code>bind</code></td>
+              <td><a href="signals.html#paths">path</a></td>
+              <td>none</td>
+              <td>Without <code>bind</code> no action can name the files. Literal.</td>
+            </tr>
+            <tr>
+              <td><code>label</code></td>
+              <td>string</td>
+              <td>none</td>
+              <td><a class="expr" href="expressions.html">expression</a></td>
+            </tr>
+            <tr>
+              <td><code>accept</code></td>
+              <td>string</td>
+              <td>none</td>
+              <td>
+                <a class="expr" href="expressions.html">expression</a> Comma-separated media types
+                (<code>image/png</code>, <code>image/*</code>) and extensions (<code>.pdf</code>),
+                as in HTML. A hint for the picker: the server must still check what it receives.
+              </td>
+            </tr>
+            <tr>
+              <td><code>multiple</code></td>
+              <td>bool</td>
+              <td><code>false</code></td>
+              <td>
+                <a class="expr" href="expressions.html">expression</a> Whether several files can be
+                picked at once.
+              </td>
+            </tr>
+            <tr>
+              <td><code>error</code></td>
+              <td>string</td>
+              <td><code>""</code></td>
+              <td>
+                <a class="expr" href="expressions.html">expression</a> A validation message. A
+                non-empty value marks the control invalid.
+              </td>
+            </tr>
+            <tr>
+              <td><code>onChange</code></td>
+              <td><a href="actions.html#handlers">handler</a></td>
+              <td>none</td>
+              <td>
+                Runs after the user picks files, or clears them, once their content has been sent.
+                Literal.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <pre>
+element {"id":"receipt","type":"file","parent":"expense","label":"Receipt",
+         "accept":"application/pdf,image/*","bind":"expense.receipt",
+         "onChange":{"action":"check_receipt"}}</pre>
       </article>
     </main>
 

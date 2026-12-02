@@ -1,12 +1,12 @@
 # hypereffect components
 
-> The complete list of the eighteen hypereffect components and their
+> The complete list of the nineteen hypereffect components and their
 > attributes, for language models writing servers. Normative source:
 > [components.html](https://hypereffect.dev/components.html), part of the
 > [spec](https://hypereffect.dev/spec.html). For how to send and update
 > elements, see [server-guide.md](https://hypereffect.dev/server-guide.md).
 
-The set is fixed: every renderer implements all eighteen, and servers cannot
+The set is fixed: every renderer implements all nineteen, and servers cannot
 add more. An element with an unknown `type` is rejected. Unknown attributes are
 ignored. Unknown enum values are treated as the attribute's default.
 
@@ -26,7 +26,7 @@ ignored. Unknown enum values are treated as the attribute's default.
 - In Rust, `hypereffect::ui::<component>("id")` creates an element, for
   example `ui::button("save")`. Setters exist for `visible disabled gap
   align justify wrap title empty label open value variant src alt placeholder
-  error options min max step text`, plus `.bind(path)`, `.on_press(h)`,
+  error options min max step text accept multiple`, plus `.bind(path)`, `.on_press(h)`,
   `.on_change(h)`, `.on_submit(h)`, `.on_dismiss(h)`, `.parent(id)` and
   `.before(id)`. Any other attribute: `.set("name", value)`.
 
@@ -40,7 +40,7 @@ ignored. Unknown enum values are treated as the attribute's default.
 | `before` | string | last | Id of a sibling to insert before. Omitted: append (new elements) or keep the current position (updates). Literal. |
 | `visible` | bool | `true` | Expression. When false, the element and its descendants are not shown and take no space, and their handlers do not run. |
 
-Controls (`button`, `input`, `checkbox`, `select`, `slider`) also have:
+Controls (`button`, `input`, `checkbox`, `select`, `slider`, `file`) also have:
 
 | Attribute | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -55,7 +55,7 @@ The tables below list only the attributes beyond these.
 | root (no `parent`) | anything except `tab` |
 | `column`, `row`, `card`, `list`, `tab`, `dialog` | anything except `tab` and `dialog` |
 | `tabs` | only `tab` |
-| `text`, `notice`, `badge`, `image`, `divider`, `progress`, `button`, `input`, `checkbox`, `select`, `slider` | nothing (leaves) |
+| `text`, `notice`, `badge`, `image`, `divider`, `progress`, `button`, `input`, `checkbox`, `select`, `slider`, `file` | nothing (leaves) |
 
 A `dialog` always lives at the root and is drawn as an overlay. The root lays
 out its children as a `column` with default attributes.
@@ -330,6 +330,31 @@ A number within a range. The bound signal holds the number.
 element {"id":"volume","type":"slider","label":"Volume","bind":"volume","max":11}
 ```
 
+### `file`
+
+Lets the user pick files to send to the server. The bound signal holds a list
+of file objects, one per picked file, written by the renderer:
+`{"id":"f1","name":"receipt.pdf","type":"application/pdf","size":702311}`
+(`type` is `""` when unknown, `size` is in bytes). The content does not go in
+the signals: before writing the list, the renderer sends each file as
+`file {"id":"f1","offset":0,"data":"<base64>"}` messages of at most 512 KiB
+each, so it has reached the server before any action that names it (spec
+section 6.3). The server finds the content by `id`. Writing `[]` to the bound
+signal clears the control.
+
+| Attribute | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `bind` | path | none | Without `bind` no action can name the files. Literal. |
+| `label` | string | none | Expression. |
+| `accept` | string | none | Expression. Comma-separated media types (`image/png`, `image/*`) and extensions (`.pdf`), as in HTML. A hint for the picker: the server must still check what it gets. |
+| `multiple` | bool | `false` | Expression. Whether several files can be picked at once. |
+| `error` | string | `""` | Expression. A validation message; non-empty marks the control invalid. |
+| `onChange` | handler | none | Runs after the user picks files (or clears them), once their content has been sent. Literal. |
+
+```
+element {"id":"receipt","type":"file","label":"Receipt","accept":"application/pdf,image/*","bind":"expense.receipt","onChange":{"action":"check_receipt"}}
+```
+
 ## Handlers
 
 Every handler attribute takes the same object. It needs at least one of
@@ -354,6 +379,7 @@ An element with an invalid handler is rejected.
   expressions, not one added and removed.
 - A confirmation: a root `dialog` whose `open` reads a local signal.
 - A link: a `plain` `button` whose handler has `open`.
+- An upload: a `file` control bound to a signal, sent with the form's action.
 - Switching views locally: `tabs` with `bind` to a local signal, or
   `visible` expressions on sibling containers.
 - State that only the server may confirm: `button`/`badge`/`text`

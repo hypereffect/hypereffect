@@ -1,4 +1,4 @@
-//! The eighteen components, their attributes and the nesting rules.
+//! The nineteen components, their attributes and the nesting rules.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -24,10 +24,11 @@ pub enum Component {
     Checkbox,
     Select,
     Slider,
+    File,
 }
 
 impl Component {
-    pub const ALL: [Component; 18] = [
+    pub const ALL: [Component; 19] = [
         Component::Column,
         Component::Row,
         Component::Card,
@@ -46,6 +47,7 @@ impl Component {
         Component::Checkbox,
         Component::Select,
         Component::Slider,
+        Component::File,
     ];
 
     pub fn name(self) -> &'static str {
@@ -68,6 +70,7 @@ impl Component {
             Component::Checkbox => "checkbox",
             Component::Select => "select",
             Component::Slider => "slider",
+            Component::File => "file",
         }
     }
 
@@ -96,6 +99,7 @@ impl Component {
                 | Component::Checkbox
                 | Component::Select
                 | Component::Slider
+                | Component::File
         )
     }
 
@@ -303,6 +307,20 @@ impl Component {
                         a("min", Number, Num(0.0)),
                         a("max", Number, Num(100.0)),
                         a("step", Number, Num(1.0)),
+                        a("onChange", Handler, Null),
+                    ]
+                }
+            }
+            Component::File => {
+                const {
+                    &[
+                        VISIBLE,
+                        DISABLED,
+                        a("bind", Path, Null),
+                        a("label", String, Null),
+                        a("accept", String, Null),
+                        a("multiple", Bool, BoolValue(false)),
+                        a("error", String, Str("")),
                         a("onChange", Handler, Null),
                     ]
                 }

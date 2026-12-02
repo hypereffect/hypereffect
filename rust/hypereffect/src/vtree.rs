@@ -101,7 +101,7 @@ constructors! {
     column => Column, row => Row, card => Card, list => List, tabs => Tabs, tab => Tab,
     dialog => Dialog, text => Text, notice => Notice, badge => Badge, image => Image,
     divider => Divider, progress => Progress, button => Button, input => Input,
-    checkbox => Checkbox, select => Select, slider => Slider,
+    checkbox => Checkbox, select => Select, slider => Slider, file => File,
 }
 
 /// The messages that create a tree at the root of an empty renderer.
