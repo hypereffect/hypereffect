@@ -164,7 +164,7 @@ func TestLineBuffer(t *testing.T) {
 }
 
 func TestComponents(t *testing.T) {
-	if len(he.Components) != 18 {
+	if len(he.Components) != 19 {
 		t.Fatal(len(he.Components))
 	}
 	for _, c := range []struct {

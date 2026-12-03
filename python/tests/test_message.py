@@ -137,7 +137,7 @@ def test_local_signals_and_paths() -> None:
 
 
 def test_components() -> None:
-    assert len(Component) == 18
+    assert len(Component) == 19
     assert accepts(None, Component.DIALOG)
     assert not accepts(None, Component.TAB)
     assert accepts(Component.TABS, Component.TAB)

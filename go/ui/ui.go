@@ -22,3 +22,4 @@ func Input(id string) *he.Element    { return he.NewElement(id, he.Input) }
 func Checkbox(id string) *he.Element { return he.NewElement(id, he.Checkbox) }
 func Select(id string) *he.Element   { return he.NewElement(id, he.Select) }
 func Slider(id string) *he.Element   { return he.NewElement(id, he.Slider) }
+func File(id string) *he.Element     { return he.NewElement(id, he.File) }

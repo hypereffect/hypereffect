@@ -29,6 +29,7 @@ from celpy import celtypes as t
 from . import _cel
 from ._cel import CelError, Program, from_json, to_json, type_name
 from .components import AttrType, Component, accepts
+from .file import FileChunk, FileInfo
 from .message import Action, Close, Hello, Json, LineBuffer, Log, Metadata, ServerMessage, is_cel, parse_line
 from .server import App, Server
 from .signals import get_path, has_path, merge_patch_tracked, parse_path, path_patch, strip_local
@@ -100,6 +101,17 @@ class _CheckError(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class PickedFile:
+    """A file the user picked, as the host read it."""
+
+    name: str
+    """The file's name, without any directory."""
+    type: str
+    """The media type, or ``""`` if unknown."""
+    data: bytes
+
+
 class Client:
     def __init__(self) -> None:
         self._nodes: dict[str, _Node] = {}
@@ -115,6 +127,7 @@ class Client:
         self._diagnostics: list[str] = []
         self._opens: list[str] = []
         self._logs: list[Log] = []
+        self._next_file = 0
 
     # --- transport ---------------------------------------------------------
 
@@ -293,13 +306,8 @@ class Client:
         h = n.el.get(event)
         if not isinstance(h, dict):
             return None
-        cur: str | None = id
-        while cur is not None:
-            if self.attr(cur, "visible") is not True:
-                return None
-            if self.attr(cur, "disabled") is True:
-                return None
-            cur = self._nodes[cur].parent
+        if not self._operable(id):
+            return None
         if isinstance(h.get("patch"), dict):
             self._patch(self._eval_patch(h["patch"], f"{id}.{event}"))  # type: ignore[arg-type]
         if "open" in h:
@@ -315,6 +323,45 @@ class Client:
             self._patch(path_patch(segs, True))
         signals = strip_local(self._signals)
         return Action(action, h.get("payload"), signals).to_line()  # type: ignore[arg-type]
+
+    def pick_files(self, id: str, files: list[PickedFile]) -> list[str]:
+        """The user picked ``files`` in the ``file`` control ``id`` (none
+        clears it). Returns the lines to send, in order: the ``file`` messages
+        with their content, then the action of ``onChange``, if any. The bound
+        signal gets a :class:`~hypereffect.FileInfo` for each file, under a
+        new id. Nothing happens, and nothing is returned, if the control
+        cannot be operated or the transport is closed. Without ``multiple``,
+        only the first file is kept."""
+        n = self._nodes.get(id)
+        if n is None or n.type != Component.FILE or not self._connected or not self._operable(id):
+            return []
+        if self.attr(id, "multiple") is not True:
+            files = files[:1]
+        lines: list[str] = []
+        infos: list[Json] = []
+        for f in files:
+            self._next_file += 1
+            info = FileInfo(f"f{self._next_file}", f.name, f.type, len(f.data))
+            lines.extend(c.to_line() for c in FileChunk.split(info.id, f.data))
+            infos.append(info.to_json())
+        bind = n.el.get("bind")
+        if isinstance(bind, str):
+            self.write(bind, infos)
+        line = self.trigger(id, "onChange")
+        if line is not None:
+            lines.append(line)
+        return lines
+
+    def _operable(self, id: str) -> bool:
+        """Whether the element and its ancestors are visible and enabled."""
+        cur: str | None = id
+        while cur is not None:
+            if self.attr(cur, "visible") is not True:
+                return False
+            if self.attr(cur, "disabled") is True:
+                return False
+            cur = self._nodes[cur].parent
+        return True
 
     # --- changes -----------------------------------------------------------
 
@@ -634,9 +681,19 @@ class Loopback(Generic[A]):
         """Writes to a bound signal, as a control does."""
         self.client.write(path, value)
 
+    def pick_files(self, id: str, files: list[PickedFile]) -> bool:
+        """Picks files in a ``file`` control, delivers their content, the
+        ``onChange`` action (if any) and the response. Returns whether
+        anything was sent."""
+        lines = self.client.pick_files(id, files)
+        for line in lines:
+            self.server.receive(line)
+        self.pump()
+        return bool(lines)
+
     def tick(self, now_ms: float) -> None:
         self.server.tick(now_ms)
         self.pump()
 
 
-__all__ = ["Client", "Loopback", "Changes", "Resolved", "ResolvedTree"]
+__all__ = ["Client", "Loopback", "Changes", "PickedFile", "Resolved", "ResolvedTree"]

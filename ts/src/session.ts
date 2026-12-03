@@ -4,7 +4,7 @@
 // A Session sends lines itself, and after each batch of input (everything
 // received or triggered in one task) calls onUpdate once with what changed.
 
-import { type Changes, Client, type Resolved, type ResolvedTree } from './client.ts';
+import { type Changes, Client, type PickedFile, type Resolved, type ResolvedTree } from './client.ts';
 import type { Close, Json, JsonObject, Log, Metadata } from './message.ts';
 
 export interface SessionOptions {
@@ -139,6 +139,17 @@ export class Session {
     if (line !== undefined) this.send(line);
     this.after();
     return line !== undefined;
+  }
+
+  // The user picked files in the `file` control id (none clears it): sends
+  // their content and the action of `onChange`, if any. Returns whether
+  // anything was sent. The host reads the files first, for example with
+  // `new Uint8Array(await file.arrayBuffer())` for a browser File.
+  pickFiles(id: string, files: readonly PickedFile[]): boolean {
+    const lines = this.client.pickFiles(id, files);
+    for (const line of lines) this.send(line);
+    this.after();
+    return lines.length > 0;
   }
 
   // --- batching ----------------------------------------------------------

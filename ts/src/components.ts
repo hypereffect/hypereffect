@@ -1,8 +1,8 @@
-// The eighteen components, their attributes and the nesting rules.
+// The nineteen components, their attributes and the nesting rules.
 
 export const COMPONENTS = [
   'column', 'row', 'card', 'list', 'tabs', 'tab', 'dialog', 'text', 'notice', 'badge', 'image',
-  'divider', 'progress', 'button', 'input', 'checkbox', 'select', 'slider',
+  'divider', 'progress', 'button', 'input', 'checkbox', 'select', 'slider', 'file',
 ] as const;
 
 export type Component = (typeof COMPONENTS)[number];
@@ -83,6 +83,8 @@ const ATTRS: Record<Component, Attr[]> = {
     enumOf('variant', 'dropdown', 'dropdown', 'radio', 'segmented'), attr('onChange', 'handler')],
   slider: [visible, disabled, bind, attr('label', 'string'), attr('min', 'number', 0),
     attr('max', 'number', 100), attr('step', 'number', 1), attr('onChange', 'handler')],
+  file: [visible, disabled, bind, attr('label', 'string'), attr('accept', 'string'),
+    attr('multiple', 'bool', false), attr('error', 'string', ''), attr('onChange', 'handler')],
 };
 
 // The attributes of a component other than `id`, `type`, `parent` and
@@ -97,7 +99,7 @@ export function attrOf(c: Component, name: string): Attr | undefined {
 
 // Whether this component has a `disabled` attribute.
 export function isControl(c: Component): boolean {
-  return ['button', 'input', 'checkbox', 'select', 'slider'].includes(c);
+  return ['button', 'input', 'checkbox', 'select', 'slider', 'file'].includes(c);
 }
 
 const CONTAINERS: readonly Component[] = ['column', 'row', 'card', 'list', 'tab', 'dialog'];

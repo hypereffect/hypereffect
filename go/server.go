@@ -90,6 +90,21 @@ type Ticker interface {
 	TickInterval() time.Duration
 }
 
+// FileReceiver is implemented by apps with a `file` control, to keep the
+// content of the files the user picks. Without it the content is dropped.
+// The app finds a file's content in the returned Files, by the [FileInfo] in
+// the action's signals, once the action arrives:
+//
+//	v, _ := a.Signal("receipt")
+//	for _, info := range he.FileInfos(v) {
+//		if data, ok := app.files.Take(info); ok {
+//			// store data
+//		}
+//	}
+type FileReceiver interface {
+	Files() *Files
+}
+
 // Server drives an App from the bytes a renderer sends. Connect it to any
 // transport that carries lines: write what the renderer sends to Receive,
 // and send what Output holds after each call.
@@ -122,6 +137,12 @@ func (s *Server[A]) Receive(data []byte) {
 		case *Action:
 			if s.active {
 				s.app.Action(&s.out, m)
+			}
+		case FileChunk:
+			if f, ok := any(s.app).(FileReceiver); ok && s.active {
+				if files := f.Files(); files != nil {
+					files.Receive(m)
+				}
 			}
 		}
 	}

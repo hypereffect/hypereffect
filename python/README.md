@@ -49,6 +49,10 @@ class Counter(App):
 - `Server` drives an `App` from what a renderer sends, creating a new app on
   every hello. `hello` gets the hello's object, whose members a protocol built
   on top of hypereffect defines. An app that overrides `tick_interval` gets `tick` calls.
+  An app with a `file` control sets `self.files = Files()`, which keeps the
+  content of the picked files; the action names them, and
+  `self.files.take(info)` for each `file_infos(action.signal(path))` returns
+  the content.
 
 The library does not open connections. Any transport that carries lines
 works: pass what arrives to `server.receive`, then send
@@ -82,6 +86,7 @@ def test_counter() -> None:
 ```
 
 `l.write(path, value)` writes a bound signal as a control does,
+`l.pick_files(id, files)` picks files in a `file` control,
 `l.tick(now_ms)` runs the timer, `l.client.value(path)` reads a signal,
 `l.client.take_opens()` returns the URLs buttons asked to open and
 `l.client.take_logs()` the log messages from the server, and

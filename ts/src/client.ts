@@ -12,6 +12,7 @@
 // an app without a renderer.
 
 import { type Compiled, compile, fromJson, toJson, typeName, Uint } from './cel.ts';
+import { FileChunk } from './file.ts';
 import {
   type AttrType, type Component, accepts, attrOf, attrs, defaultValue, isComponent, isStructural,
 } from './components.ts';
@@ -80,6 +81,15 @@ interface Node {
 
 class CheckError extends Error {}
 
+// A file the user picked, as the host read it.
+export interface PickedFile {
+  // The file's name, without any directory.
+  name: string;
+  // The media type, or '' if unknown.
+  type: string;
+  data: Uint8Array;
+}
+
 export class Client {
   private nodes = new Map<string, Node>();
   private root: string[] = [];
@@ -94,6 +104,7 @@ export class Client {
   private diagnostics: string[] = [];
   private opens: string[] = [];
   private logs: Log[] = [];
+  private nextFile = 0;
 
   // --- transport ---------------------------------------------------------
 
@@ -277,10 +288,7 @@ export class Client {
     if (!n || attrOf(n.type, event)?.type.kind !== 'handler') return undefined;
     const h = n.el[event];
     if (!isObject(h)) return undefined;
-    for (let cur: string | undefined = id; cur !== undefined; cur = this.nodes.get(cur)!.parent) {
-      if (this.attr(cur, 'visible') !== true) return undefined;
-      if (this.attr(cur, 'disabled') === true) return undefined;
-    }
+    if (!this.operable(id)) return undefined;
     if (isObject(h.patch)) this.patch(this.evalPatch(h.patch, `${id}.${event}`));
     if (h.open !== undefined) {
       const url = this.evalOpen(h.open, `${id}.${event}`);
@@ -291,6 +299,38 @@ export class Client {
     if (ind) this.patch(pathPatch(ind, true));
     const payload = h.payload === undefined ? undefined : h.payload;
     return encodeLine('action', new Action(h.action, payload, stripLocal(this._signals)));
+  }
+
+  // The user picked `files` in the `file` control id (none clears it).
+  // Returns the lines to send, in order: the `file` messages with their
+  // content, then the action of `onChange`, if any. The bound signal gets a
+  // FileInfo for each file, under a new id. Nothing happens, and nothing is
+  // returned, if the control cannot be operated or the transport is closed.
+  // Without `multiple`, only the first file is kept.
+  pickFiles(id: string, files: readonly PickedFile[]): string[] {
+    const n = this.nodes.get(id);
+    if (!n || n.type !== 'file' || !this._connected || !this.operable(id)) return [];
+    if (this.attr(id, 'multiple') !== true) files = files.slice(0, 1);
+    const lines: string[] = [];
+    const infos: Json[] = [];
+    for (const f of files) {
+      const info = { id: `f${++this.nextFile}`, name: f.name, type: f.type, size: f.data.length };
+      for (const c of FileChunk.split(info.id, f.data)) lines.push(c.toLine());
+      infos.push(info);
+    }
+    if (typeof n.el.bind === 'string') this.write(n.el.bind, infos);
+    const line = this.trigger(id, 'onChange');
+    if (line !== undefined) lines.push(line);
+    return lines;
+  }
+
+  // Whether the element and its ancestors are visible and enabled.
+  private operable(id: string): boolean {
+    for (let cur: string | undefined = id; cur !== undefined; cur = this.nodes.get(cur)!.parent) {
+      if (this.attr(cur, 'visible') !== true) return false;
+      if (this.attr(cur, 'disabled') === true) return false;
+    }
+    return true;
   }
 
   // --- changes -----------------------------------------------------------
@@ -621,6 +661,15 @@ export class Loopback<A extends App> {
   // Writes to a bound signal, as a control does.
   write(path: string, value: Json): void {
     this.client.write(path, value);
+  }
+
+  // Picks files in a `file` control, delivers their content, the `onChange`
+  // action (if any) and the response. Returns whether anything was sent.
+  pickFiles(id: string, files: readonly PickedFile[]): boolean {
+    const lines = this.client.pickFiles(id, files);
+    for (const line of lines) this.server.receive(line);
+    this.pump();
+    return lines.length > 0;
   }
 
   tick(nowMs: number): void {

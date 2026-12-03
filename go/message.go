@@ -114,6 +114,8 @@ func (e *Element) Min(v any) *Element         { return e.Set("min", v) }
 func (e *Element) Max(v any) *Element         { return e.Set("max", v) }
 func (e *Element) Step(v any) *Element        { return e.Set("step", v) }
 func (e *Element) Text(v any) *Element        { return e.Set("text", v) }
+func (e *Element) Accept(v any) *Element      { return e.Set("accept", v) }
+func (e *Element) Multiple(v any) *Element    { return e.Set("multiple", v) }
 
 // Bind sets `bind`, the signal path a control reads and writes.
 func (e *Element) Bind(path string) *Element { return e.Set("bind", path) }
@@ -495,8 +497,8 @@ func ServerMessageFromParts(tag string, body map[string]any) (ServerMessage, err
 	return nil, &ParseError{Kind: ErrUnknownTag, Detail: tag}
 }
 
-// A RendererMessage is a message from the renderer to the server: a Hello
-// or an *Action.
+// A RendererMessage is a message from the renderer to the server: a Hello,
+// an *Action or a FileChunk.
 type RendererMessage interface {
 	Line() string
 	rendererMessage()
@@ -589,6 +591,8 @@ func ParseRendererMessage(line string) (RendererMessage, error) {
 			a.Signals = m
 		}
 		return a, nil
+	case "file":
+		return FileChunkFromMap(body)
 	}
 	return nil, &ParseError{Kind: ErrUnknownTag, Detail: tag}
 }

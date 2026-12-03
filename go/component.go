@@ -22,12 +22,13 @@ const (
 	Checkbox Component = "checkbox"
 	Select   Component = "select"
 	Slider   Component = "slider"
+	File     Component = "file"
 )
 
-// Components lists the eighteen components.
+// Components lists the nineteen components.
 var Components = []Component{
 	Column, Row, Card, List, Tabs, Tab, Dialog, Text, Notice, Badge, Image,
-	Divider, Progress, Button, Input, Checkbox, Select, Slider,
+	Divider, Progress, Button, Input, Checkbox, Select, Slider, File,
 }
 
 // Valid reports whether c is one of the components.
@@ -47,7 +48,7 @@ func (c Component) isContainer() bool {
 // IsControl reports whether this component has a `disabled` attribute.
 func (c Component) IsControl() bool {
 	switch c {
-	case Button, Input, Checkbox, Select, Slider:
+	case Button, Input, Checkbox, Select, Slider, File:
 		return true
 	}
 	return false
@@ -187,5 +188,7 @@ var componentAttrs = func() map[Component][]Attr {
 		Slider: {visible, disabled, bind, str("label", nil),
 			attr("min", AttrNumber, 0.0), attr("max", AttrNumber, 100.0),
 			attr("step", AttrNumber, 1.0), handler("onChange")},
+		File: {visible, disabled, bind, str("label", nil), str("accept", nil),
+			attr("multiple", AttrBool, false), str("error", ""), handler("onChange")},
 	}
 }()

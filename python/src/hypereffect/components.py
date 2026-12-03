@@ -1,4 +1,4 @@
-"""The eighteen components, their attributes and the nesting rules."""
+"""The nineteen components, their attributes and the nesting rules."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ class Component(StrEnum):
     CHECKBOX = "checkbox"
     SELECT = "select"
     SLIDER = "slider"
+    FILE = "file"
 
     @property
     def attrs(self) -> tuple[Attr, ...]:
@@ -143,7 +144,9 @@ _ATTRS: dict[Component, tuple[Attr, ...]] = {
                _enum("variant", "dropdown", "dropdown", "radio", "segmented"), _a("onChange", "handler")),
     C.SLIDER: (_VISIBLE, _DISABLED, _BIND, _a("label", "string"), _a("min", "number", 0.0),
                _a("max", "number", 100.0), _a("step", "number", 1.0), _a("onChange", "handler")),
+    C.FILE: (_VISIBLE, _DISABLED, _BIND, _a("label", "string"), _a("accept", "string"),
+             _a("multiple", "bool", False), _a("error", "string", ""), _a("onChange", "handler")),
 }
-_CONTROLS = frozenset({C.BUTTON, C.INPUT, C.CHECKBOX, C.SELECT, C.SLIDER})
+_CONTROLS = frozenset({C.BUTTON, C.INPUT, C.CHECKBOX, C.SELECT, C.SLIDER, C.FILE})
 _CONTAINERS = frozenset({C.COLUMN, C.ROW, C.CARD, C.LIST, C.TAB, C.DIALOG})
 del C

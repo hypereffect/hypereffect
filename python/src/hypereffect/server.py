@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Generic, TypeVar
 
+from .file import FileChunk, Files
 from .message import Action, Close, Element, Hello, Json, LineBuffer, Log, Metadata, ParseError, Remove, \
     ServerMessage, Signal, encode_line, parse_renderer_message
 
@@ -65,6 +66,24 @@ class App:
     """The logic of one session. A new app is created for every hello, and
     dropped when the session ends."""
 
+    files: Files | None = None
+    """Where the content of the files the user picks is kept, for an app
+    with a ``file`` control. The default, None, drops it. An app that sets
+    its own :class:`Files` finds a file's content there, by the
+    :class:`FileInfo <hypereffect.FileInfo>` in the action's signals, once
+    the action arrives::
+
+        class Upload(App):
+            def __init__(self) -> None:
+                self.files = Files()
+
+            def action(self, out: Outbox, action: Action) -> None:
+                for info in file_infos(action.signal("receipt")):
+                    data = self.files.take(info)
+                    if data is not None:
+                        ...  # store data
+    """
+
     def hello(self, out: Outbox, hello: dict[str, Json]) -> None:
         """Called on hello. The app should build the initial interface.
 
@@ -114,6 +133,9 @@ class Server(Generic[A]):
             if isinstance(m, Hello):
                 self._app = self._new_app()
                 self._app.hello(self.output, m.body)
+            elif isinstance(m, FileChunk):
+                if self._app is not None and self._app.files is not None:
+                    self._app.files.receive(m)
             elif self._app is not None:
                 self._app.action(self.output, m)
 

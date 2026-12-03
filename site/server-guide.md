@@ -295,7 +295,10 @@ names it: `file {"id":"f1","offset":0,"data":"<base64>"}`, at most 512 KiB of
 content per message. The bound signal holds `{"id","name","type","size"}`
 for each file; find the content by `id`, and use it only once you have
 `size` bytes. In Rust, return a `Files` from `App::files` and call
-`files.take(&info)` with each `FileInfo::list(action.signal(path)?)`. Keep
+`files.take(&info)` with each `FileInfo::list(action.signal(path)?)`; in
+Go, implement `FileReceiver` and use `he.FileInfos`; in TypeScript and
+Python, set the app's `files` to a `Files` and use `fileInfos` /
+`file_infos`. Keep
 content no longer than the session, limit how much you keep, and do not
 trust the name or type.
 

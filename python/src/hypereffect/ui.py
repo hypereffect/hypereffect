@@ -75,3 +75,7 @@ def select(id: str) -> Element:
 
 def slider(id: str) -> Element:
     return Element(id, Component.SLIDER)
+
+
+def file(id: str) -> Element:
+    return Element(id, Component.FILE)

@@ -47,6 +47,18 @@ func (l *Loopback[A]) Trigger(id, event string) bool {
 	return true
 }
 
+// PickFiles picks files in a `file` control, and delivers their content, the
+// `onChange` action (if any) and the response. It reports whether anything
+// was sent.
+func (l *Loopback[A]) PickFiles(id string, files []PickedFile) bool {
+	lines := l.Client.PickFiles(id, files)
+	for _, line := range lines {
+		l.Server.Receive([]byte(line))
+	}
+	l.Pump()
+	return len(lines) > 0
+}
+
 // Write writes to a bound signal, as a control does.
 func (l *Loopback[A]) Write(path string, value any) {
 	l.Client.Write(path, value)

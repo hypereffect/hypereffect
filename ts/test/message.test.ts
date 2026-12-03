@@ -104,7 +104,7 @@ test('local signals and paths', () => {
 });
 
 test('components', () => {
-  assert.equal(COMPONENTS.length, 18);
+  assert.equal(COMPONENTS.length, 19);
   assert.ok(accepts(null, 'dialog'));
   assert.ok(!accepts(null, 'tab'));
   assert.ok(accepts('tabs', 'tab'));

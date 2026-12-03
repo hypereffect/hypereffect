@@ -47,7 +47,10 @@ func (c *Counter) Action(out *he.Outbox, a *he.Action) {
 - `Server` drives an `App` from the bytes a renderer sends, creating a new app
   on every hello. `Hello` holds the hello's members, which a protocol built on
   top of hypereffect defines (`Decode` reads them into a struct). An app that also implements `Ticker` gets `Tick` calls at
-  its `TickInterval`.
+  its `TickInterval`. An app with a `file` control implements `FileReceiver`,
+  returning a `*Files` that keeps the content of the picked files; the action
+  names them, and `files.Take(info)` for each `he.FileInfos(v)` of the bound
+  signal returns the content.
 
 The library does not open connections. Any transport that carries lines
 works: write what arrives to `Server.Receive`, then send and clear
@@ -85,7 +88,8 @@ func TestCounter(t *testing.T) {
 }
 ```
 
-`l.Write(path, value)` writes a bound signal as a control does, `l.Tick(now)`
+`l.Write(path, value)` writes a bound signal as a control does,
+`l.PickFiles(id, files)` picks files in a `file` control, `l.Tick(now)`
 runs the timer, `l.Client.Value(path)` reads a signal,
 `l.Client.TakeOpens()` returns the URLs buttons asked to open and
 `l.Client.TakeLogs()` the log messages from the server, and

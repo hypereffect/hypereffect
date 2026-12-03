@@ -48,6 +48,9 @@ class Counter implements App {
 - `Server` drives an `App` from what a renderer sends, creating a new app on
   every hello. `hello` gets the hello's object, whose members a protocol built
   on top of hypereffect defines. An app with `tick` and `tickInterval` gets a timer.
+  An app with a `file` control sets `files = new Files()`, which keeps the
+  content of the picked files; the action names them, and `this.files.take(info)`
+  for each `fileInfos(action.signal(path))` returns the content.
 
 The library does not open connections. Any transport that carries lines
 works: pass what arrives to `server.receive`, then send
@@ -98,6 +101,7 @@ session.value('form.email'); // a signal
 // User input:
 session.write('form.email', 'ada@example.com'); // a bound control changed
 session.trigger('save', 'onPress');             // runs the handler; may send an action
+session.pickFiles('receipt', [{ name, type, data }]); // a file control: sends the content, then onChange
 ```
 
 Attributes in `get()` are resolved: expressions are evaluated, values are
@@ -115,7 +119,7 @@ and does nothing else: the host decides which URLs it opens, and how (see the
 security considerations in the spec).
 
 `Client` is the same core without callbacks or timers, for hosts that poll:
-`hello()` and `trigger()` return the lines to send, and `takeChanges()`,
+`hello()`, `trigger()` and `pickFiles()` return the lines to send, and `takeChanges()`,
 `takeDiagnostics()`, `takeOpens()` and `takeLogs()` return what happened since
 the last call.
 
@@ -148,6 +152,7 @@ test('counter', () => {
 ```
 
 `l.write(path, value)` writes a bound signal as a control does,
+`l.pickFiles(id, files)` picks files in a `file` control,
 `l.tick(nowMs)` runs the timer, `l.client.value(path)` reads a signal and
 `l.client.takeOpens()` returns the URLs buttons asked to open.
 `examples/todos.ts` is the task list demo; `test/todos.test.ts` tests it.

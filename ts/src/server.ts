@@ -5,6 +5,7 @@ import {
   type Action, type Close, type Element, type JsonObject, type Log, type Metadata, type ServerMessage,
   encodeLine, LineBuffer, parseRendererMessage, serverMessageLine,
 } from './message.ts';
+import type { Files } from './file.ts';
 import { isObject } from './signals.ts';
 
 // Collects messages to send to the renderer, as lines.
@@ -78,6 +79,16 @@ export interface App {
   tick?(out: Outbox, nowMs: number): void;
   // How often the app wants tick called, in milliseconds.
   tickInterval?(): number | undefined;
+  // Where the content of the files the user picks is kept, for an app with a
+  // `file` control. Without it the content is dropped. The app finds a
+  // file's content there, by the FileInfo in the action's signals, once the
+  // action arrives:
+  //
+  //   for (const info of fileInfos(action.signal('receipt'))) {
+  //     const bytes = this.files.take(info);
+  //     if (bytes) { /* store bytes */ }
+  //   }
+  files?: Files;
 }
 
 // Drives an App from what a renderer sends. Connect it to any transport that
@@ -107,6 +118,8 @@ export class Server<A extends App> {
       if (m.tag === 'hello') {
         this.current = this.newApp();
         this.current.hello(this.output, m.body);
+      } else if (m.tag === 'file') {
+        this.current?.files?.receive(m.chunk);
       } else {
         this.current?.action(this.output, m.action);
       }

@@ -108,6 +108,16 @@ type Client struct {
 	diagnostics  []string
 	opens        []string
 	logs         []he.Log
+	nextFile     int
+}
+
+// PickedFile is a file the user picked, as the host read it.
+type PickedFile struct {
+	// Name is the file's name, without any directory.
+	Name string
+	// Type is the media type, or "" if unknown.
+	Type string
+	Data []byte
 }
 
 // New returns a client with no session.
@@ -370,13 +380,8 @@ func (c *Client) Trigger(id, event string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	for cur := id; cur != ""; cur = c.nodes[cur].parent {
-		if v, _ := c.Attr(cur, "visible"); v != true {
-			return "", false
-		}
-		if v, _ := c.Attr(cur, "disabled"); v == true {
-			return "", false
-		}
+	if !c.operable(id) {
+		return "", false
 	}
 	if patch, ok := h["patch"].(map[string]any); ok {
 		c.patch(c.evalPatch(patch, id+"."+event))
@@ -400,6 +405,59 @@ func (c *Client) Trigger(id, event string) (string, bool) {
 		msg.Payload = jsonx.MustMarshal(p)
 	}
 	return msg.Line(), true
+}
+
+// PickFiles is called when the user picks files in the `file` control id
+// (none clears it). It returns the lines to send, in order: the `file`
+// messages with their content, then the action of `onChange`, if any. The
+// bound signal gets a [hypereffect.FileInfo] for each file, under a new id.
+// Nothing happens, and nothing is returned, if the control cannot be
+// operated or the transport is closed. Without `multiple`, only the first
+// file is kept.
+func (c *Client) PickFiles(id string, files []PickedFile) []string {
+	n, ok := c.nodes[id]
+	if !ok || n.component != he.File || !c.connected || !c.operable(id) {
+		return nil
+	}
+	if v, _ := c.Attr(id, "multiple"); v != true && len(files) > 1 {
+		files = files[:1]
+	}
+	var lines []string
+	infos := []he.FileInfo{}
+	for _, f := range files {
+		c.nextFile++
+		info := he.FileInfo{
+			ID:   fmt.Sprintf("f%d", c.nextFile),
+			Name: f.Name,
+			Type: f.Type,
+			Size: int64(len(f.Data)),
+		}
+		for _, chunk := range he.SplitFile(info.ID, f.Data) {
+			lines = append(lines, chunk.Line())
+		}
+		infos = append(infos, info)
+	}
+	if bind, ok := n.el["bind"].(string); ok {
+		c.Write(bind, infos)
+	}
+	if line, ok := c.Trigger(id, "onChange"); ok {
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// operable reports whether the element and its ancestors are visible and
+// enabled.
+func (c *Client) operable(id string) bool {
+	for cur := id; cur != ""; cur = c.nodes[cur].parent {
+		if v, _ := c.Attr(cur, "visible"); v != true {
+			return false
+		}
+		if v, _ := c.Attr(cur, "disabled"); v == true {
+			return false
+		}
+	}
+	return true
 }
 
 // --- changes -----------------------------------------------------------

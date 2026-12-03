@@ -1,6 +1,7 @@
 // Messages, elements and handlers, and the line framing.
 
 import { type Component, isComponent } from './components.ts';
+import { FileChunk } from './file.ts';
 import { getPath, isObject, parsePath } from './signals.ts';
 
 export type Json = null | boolean | number | string | Json[] | JsonObject;
@@ -82,6 +83,8 @@ export class Element {
   max(v: Value) { return this.set('max', v); }
   step(v: Value) { return this.set('step', v); }
   text(v: Value) { return this.set('text', v); }
+  accept(v: Value) { return this.set('accept', v); }
+  multiple(v: Value) { return this.set('multiple', v); }
 
   // Sets `bind`, the signal path a control reads and writes.
   bind(path: string) { return this.set('bind', path); }
@@ -130,7 +133,7 @@ export const ui = {
   tabs: ui_('tabs'), tab: ui_('tab'), dialog: ui_('dialog'), text: ui_('text'),
   notice: ui_('notice'), badge: ui_('badge'), image: ui_('image'), divider: ui_('divider'),
   progress: ui_('progress'), button: ui_('button'), input: ui_('input'),
-  checkbox: ui_('checkbox'), select: ui_('select'), slider: ui_('slider'),
+  checkbox: ui_('checkbox'), select: ui_('select'), slider: ui_('slider'), file: ui_('file'),
 };
 
 // A local merge patch whose leaf values may be expressions.
@@ -329,13 +332,15 @@ export class Action {
 
 // A message from the renderer to the server. hello opens a session; the
 // members of its body mean nothing to hypereffect: a protocol built on top of
-// it defines them.
+// it defines them. file carries part of a picked file's content.
 export type RendererMessage =
   | { tag: 'hello'; body: JsonObject }
-  | { tag: 'action'; action: Action };
+  | { tag: 'action'; action: Action }
+  | { tag: 'file'; chunk: FileChunk };
 
 export function rendererMessageLine(m: RendererMessage): string {
   if (m.tag === 'action') return encodeLine('action', m.action);
+  if (m.tag === 'file') return m.chunk.toLine();
   return encodeLine('hello', m.body);
 }
 
@@ -350,6 +355,7 @@ export function parseRendererMessage(line: string): RendererMessage {
       if (!isObject(signals)) throw new ParseError('invalid', 'signals: not an object');
       return { tag, action: new Action(name, payload ?? undefined, signals) };
     }
+    case 'file': return { tag, chunk: FileChunk.fromJSON(body) };
   }
   throw new ParseError('unknown-tag', tag);
 }

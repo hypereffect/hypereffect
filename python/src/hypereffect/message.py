@@ -6,10 +6,13 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any, Literal, Self, TypeAlias
+from typing import TYPE_CHECKING, Any, Literal, Self, TypeAlias
 
 from .components import Component
 from .signals import get_path, parse_path
+
+if TYPE_CHECKING:
+    from .file import FileChunk
 
 Json: TypeAlias = "None | bool | int | float | str | list[Json] | dict[str, Json]"
 
@@ -113,6 +116,8 @@ class Element:
     def max(self, v: Json) -> Self: return self.set("max", v)
     def step(self, v: Json) -> Self: return self.set("step", v)
     def text(self, v: Json) -> Self: return self.set("text", v)
+    def accept(self, v: Json) -> Self: return self.set("accept", v)
+    def multiple(self, v: Json) -> Self: return self.set("multiple", v)
 
     def bind(self, path: str) -> Self:
         """Sets ``bind``, the signal path a control reads and writes."""
@@ -345,7 +350,7 @@ class Action:
         return encode_line("action", self.to_json())
 
 
-RendererMessage: TypeAlias = "Hello | Action"
+RendererMessage: TypeAlias = "Hello | Action | FileChunk"
 
 
 def parse_renderer_message(line: str) -> RendererMessage:
@@ -360,6 +365,10 @@ def parse_renderer_message(line: str) -> RendererMessage:
         if not isinstance(signals, dict):
             raise ParseError(ParseErrorKind.INVALID, "signals: not an object")
         return Action(name, body.get("payload"), signals)
+    if tag == "file":
+        from .file import FileChunk
+
+        return FileChunk.from_json(body)
     raise ParseError(ParseErrorKind.UNKNOWN_TAG, tag)
 
 
