@@ -1,12 +1,12 @@
 # hypereffect components
 
-> The complete list of the nineteen hypereffect components and their
+> The complete list of the hypereffect components and their
 > attributes, for language models writing servers. Normative source:
 > [components.html](https://hypereffect.dev/components.html), part of the
 > [spec](https://hypereffect.dev/spec.html). For how to send and update
 > elements, see [server-guide.md](https://hypereffect.dev/server-guide.md).
 
-The set is fixed: every renderer implements all nineteen, and servers cannot
+The set is fixed: every renderer implements all of them, and servers cannot
 add more. An element with an unknown `type` is rejected. Unknown attributes are
 ignored. Unknown enum values are treated as the attribute's default.
 

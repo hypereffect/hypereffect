@@ -14,7 +14,7 @@
 - The **server** owns all application state and decides what the interface
   is. The **renderer** knows nothing about the app: it draws elements with
   native widgets, evaluates expressions, and sends actions back.
-- The interface is a **tree of elements** (instances of 18 fixed components)
+- The interface is a **tree of elements** (instances of a fixed set of components)
   plus a **signals** object (shared JSON state). Element attributes can be
   [CEL](https://cel.dev) expressions over the signals, recomputed by the
   renderer whenever what they read changes.
